@@ -130,3 +130,12 @@ def test_library_suite_runs_down_on_exception(tmp_path):
     with pytest.raises(RuntimeError):
         run_suite("library", tmp_path, runner, sleep=lambda s: None)
     assert _is_down(seen[-1])
+
+
+@pytest.mark.parametrize("name", ["library", "service"])
+def test_pytest_step_has_suite_venv_on_path(name, tmp_path):
+    test = next(c for c in suite_commands(name, tmp_path) if "pytest" in c.argv)
+    venv = tmp_path / ".ws-venvs" / name
+    assert test.env is not None
+    assert test.env["VIRTUAL_ENV"] == str(venv)
+    assert test.env["PATH"].startswith(f"{venv}/bin:")

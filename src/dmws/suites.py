@@ -1,4 +1,5 @@
 """Test suites: the commands each one runs, and a runner that stops at the first failure."""
+import os
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -23,6 +24,11 @@ def _fast(root: Path) -> list[Cmd]:
     ]
 
 
+def _venv_env(venv: Path) -> dict[str, str]:
+    """Activate a suite venv for a test run: some tests start its console scripts by name."""
+    return {"VIRTUAL_ENV": str(venv), "PATH": f"{venv / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}"}
+
+
 def _sync(venv: Path, cwd: Path) -> Cmd:
     return Cmd(["uv", "sync", "--dev", "--python", PYTHON], cwd=cwd,
                env={"UV_PROJECT_ENVIRONMENT": str(venv)})
@@ -37,7 +43,7 @@ def _service(root: Path) -> list[Cmd]:
                    "-e", str(root / "DetectMatePerformance"), "-e", str(root / "DetectMateLibrary")],
                   cwd=cwd)
     test = Cmd([str(venv / "bin/python"), "-m", "pytest", "-q", "-n", "4", "-p", "no:cacheprovider",
-                "--ignore=tests/library_integration"], cwd=cwd)
+                "--ignore=tests/library_integration"], cwd=cwd, env=_venv_env(venv))
     return [_sync(venv, cwd), install, test]
 
 
@@ -65,7 +71,8 @@ def _library_pings(root: Path) -> list[Cmd]:
 def _library_pytest(root: Path) -> Cmd:
     venv, cwd = root / ".ws-venvs/library", root / "DetectMateLibrary"
     return Cmd([str(venv / "bin/python"), "-m", "pytest", "-q", "--run-ignored",
-                "--run-ignored-mongo", "--run-ignored-redis", "-p", "no:cacheprovider"], cwd=cwd)
+                "--run-ignored-mongo", "--run-ignored-redis", "-p", "no:cacheprovider"], cwd=cwd,
+               env=_venv_env(venv))
 
 
 def suite_commands(name: str, root: Path) -> list[Cmd]:
