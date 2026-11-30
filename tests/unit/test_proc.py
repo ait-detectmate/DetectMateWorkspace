@@ -13,7 +13,11 @@ def test_run_drops_virtual_env(monkeypatch):
 
 
 def test_run_layers_env_and_cwd(tmp_path):
-    probe = [sys.executable, "-c", "import os,sys; sys.exit(0 if os.environ['WS_X'] == '1' and os.getcwd() == sys.argv[1] else 1)", str(tmp_path.resolve())]
+    code = (
+        "import os,sys; "
+        "sys.exit(0 if os.environ['WS_X'] == '1' and os.getcwd() == sys.argv[1] else 1)"
+    )
+    probe = [sys.executable, "-c", code, str(tmp_path.resolve())]
     assert run(Cmd(probe, cwd=tmp_path, env={"WS_X": "1"})) == 0
 
 
