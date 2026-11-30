@@ -6,7 +6,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from dmws.repos import REPOS
+from dmws.github import Gh
+from dmws.repos import REPOS, WORKSPACE, get_repo
 
 LOCK_BRANCH = "lock"
 LOCK_PATH = "ecosystem.lock"
@@ -93,3 +94,11 @@ def dump_lock(lock: Lock) -> str:
             f'advanced_at = "{pin.advanced_at}"\n'
         )
     return "".join(parts)
+
+
+def fetch_lock(gh: Gh) -> Lock | None:
+    """The lock from the `lock` branch, or None when the branch or file is missing."""
+    text = gh.get_file(get_repo(WORKSPACE).slug, LOCK_PATH, LOCK_BRANCH)
+    if text is None:
+        return None
+    return parse_lock(text)
