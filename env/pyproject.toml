@@ -1,0 +1,23 @@
+[project]
+name = "detectmate-ecosystem-env"
+version = "0"
+requires-python = "==3.12.*"
+dependencies = [
+    "detectmateperformance",
+    "detectmatelibrary",
+    "detectmateservice",
+    "detectmatedataset",
+    "pytest>=9.1.0",
+    "pytest-xdist>=3.8.0",
+    "pytest-timeout>=2.4.0",
+]
+
+[tool.uv]
+package = false
+override-dependencies = ["detectmatelibrary", "detectmateperformance"]
+
+[tool.uv.sources]
+detectmateperformance = { path = "../DetectMatePerformance", editable = true }
+detectmatelibrary = { path = "../DetectMateLibrary", editable = true }
+detectmateservice = { path = "../DetectMateService", editable = true }
+detectmatedataset = { path = "../DetectMateDataset", editable = true }

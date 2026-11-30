@@ -13,6 +13,7 @@ from dmws.performance import build_performance
 from dmws.proc import CommandError
 from dmws.repos import ORG, WORKSPACE
 from dmws.resolve import Resolution, resolve, summary_markdown
+from dmws.suites import SUITES, run_suite
 
 NO_LOCK = "No lock yet: run the advance-lock workflow first."
 
@@ -37,6 +38,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("build-performance", help="compile the Performance extension")
     p.add_argument("--root", default=".")
     p.add_argument("--cache-dir")
+
+    p = sub.add_parser("suite", help="run a test suite")
+    p.add_argument("name", metavar="NAME", choices=SUITES)
+    p.add_argument("--root", default=".")
     return parser
 
 
@@ -81,10 +86,15 @@ def _cmd_build_performance(args: argparse.Namespace, get_gh: Callable[[], Gh]) -
     return 0
 
 
+def _cmd_suite(args: argparse.Namespace, get_gh: Callable[[], Gh]) -> int:
+    return run_suite(args.name, Path(args.root))
+
+
 _COMMANDS: dict[str, Callable[[argparse.Namespace, Callable[[], Gh]], int]] = {
     "resolve": _cmd_resolve,
     "checkout": _cmd_checkout,
     "build-performance": _cmd_build_performance,
+    "suite": _cmd_suite,
 }
 
 
