@@ -42,12 +42,12 @@ def _problems(gh: Gh, ref: PrRef, url: str) -> list[str]:
 
 def merge_pair(gh: Gh, urls: list[str], method: str = "merge", dry_run: bool = False,
                out: Callable[[str], None] = print) -> None:
-    refs = {url: parse_pr_url(url) for url in urls}
+    refs = [(url, parse_pr_url(url)) for url in urls]
     if len(urls) < 2:
         raise MergePairError("need at least 2 pull request URLs")
-    if len({r.repo for r in refs.values()}) != len(refs):
+    if len({r.repo for _, r in refs}) != len(refs):
         raise MergePairError("two URLs for the same repo: " + ", ".join(urls))
-    ordered = sorted(refs.items(), key=lambda item: REPO_NAMES.index(item[1].repo))
+    ordered = sorted(refs, key=lambda item: REPO_NAMES.index(item[1].repo))
 
     problems = [p for url, ref in ordered for p in _problems(gh, ref, url)]
     if problems:

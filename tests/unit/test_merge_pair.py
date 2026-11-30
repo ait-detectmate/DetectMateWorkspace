@@ -117,6 +117,7 @@ def test_rejects_single_url_same_repo_twice_and_foreign_urls():
     gh = ready_gh()
     bad = [
         [LIB_URL],
+        [LIB_URL, LIB_URL],
         [LIB_URL, "https://github.com/ait-detectmate/DetectMateLibrary/pull/6"],
         [LIB_URL, "https://github.com/other-org/DetectMateService/pull/9"],
         [LIB_URL, "https://github.com/ait-detectmate/Unknown/pull/9"],
