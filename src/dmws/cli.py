@@ -10,6 +10,7 @@ from dmws.depends_on import DependsOnError
 from dmws.github import Gh, GhCli, GhError
 from dmws.checkout import CheckoutError, checkout, remote_url
 from dmws.lock import LockError, fetch_lock, parse_lock
+from dmws.merge_pair import MergePairError, merge_pair
 from dmws.performance import build_performance
 from dmws.proc import CommandError
 from dmws.repos import ORG, WORKSPACE
@@ -51,6 +52,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--run-url", default="")
     p.add_argument("--retry", action="store_true")
     p.add_argument("--github-output")
+
+    p = sub.add_parser("merge-pair", help="merge dependent PRs in order, then advance the lock")
+    p.add_argument("urls", nargs="+", metavar="URL")
+    p.add_argument("--method", choices=("merge", "squash", "rebase"), default="merge")
+    p.add_argument("--dry-run", action="store_true")
     return parser
 
 
@@ -114,12 +120,18 @@ def _cmd_advance(args: argparse.Namespace, get_gh: Callable[[], Gh]) -> int:
     return 0
 
 
+def _cmd_merge_pair(args: argparse.Namespace, get_gh: Callable[[], Gh]) -> int:
+    merge_pair(get_gh(), args.urls, args.method, args.dry_run)
+    return 0
+
+
 _COMMANDS: dict[str, Callable[[argparse.Namespace, Callable[[], Gh]], int]] = {
     "resolve": _cmd_resolve,
     "checkout": _cmd_checkout,
     "build-performance": _cmd_build_performance,
     "suite": _cmd_suite,
     "advance": _cmd_advance,
+    "merge-pair": _cmd_merge_pair,
 }
 
 
@@ -139,6 +151,7 @@ def main(argv: list[str] | None = None, gh: Gh | None = None) -> int:
 
     try:
         return _COMMANDS[args.command](args, get_gh)
-    except (DependsOnError, LockError, GhError, CheckoutError, CommandError, AdvanceError) as exc:
+    except (DependsOnError, LockError, GhError, CheckoutError, CommandError, AdvanceError,
+            MergePairError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

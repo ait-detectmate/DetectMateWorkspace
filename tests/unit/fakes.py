@@ -15,6 +15,7 @@ class FakeGh:
     statuses: dict[tuple[str, int], PrStatus] = field(default_factory=dict)
     issues: dict[int, dict[str, Any]] = field(default_factory=dict)
     fail_merge: set[tuple[str, int]] = field(default_factory=set)
+    fail_dispatch: bool = False
     calls: list[tuple[Any, ...]] = field(default_factory=list)
 
     def get_file(self, slug: str, path: str, ref: str) -> str | None:
@@ -42,6 +43,8 @@ class FakeGh:
 
     def dispatch_workflow(self, slug: str, workflow: str, ref: str,
                           inputs: Mapping[str, str] | None = None) -> None:
+        if self.fail_dispatch:
+            raise GhError(f"dispatch refused for {slug}")
         self.calls.append(("dispatch", slug, workflow, ref))
 
     def find_open_issue(self, slug: str, label: str) -> Issue | None:
