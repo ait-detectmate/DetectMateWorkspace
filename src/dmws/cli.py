@@ -7,8 +7,12 @@ from pathlib import Path
 
 from dmws.depends_on import DependsOnError
 from dmws.github import Gh, GhCli, GhError
+from dmws.checkout import CheckoutError, checkout, remote_url
 from dmws.lock import LockError, fetch_lock, parse_lock
-from dmws.resolve import resolve, summary_markdown
+from dmws.performance import build_performance
+from dmws.proc import CommandError
+from dmws.repos import ORG, WORKSPACE
+from dmws.resolve import Resolution, resolve, summary_markdown
 
 NO_LOCK = "No lock yet: run the advance-lock workflow first."
 
@@ -24,6 +28,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--lock-file")
     p.add_argument("--github-output")
     p.add_argument("--summary")
+
+    p = sub.add_parser("checkout", help="fill an empty directory with the resolved commits")
+    p.add_argument("--root", default=".")
+    p.add_argument("--resolved", required=True)
+    p.add_argument("--workspace-remote", help="URL to fetch the workspace repo from")
+
+    p = sub.add_parser("build-performance", help="compile the Performance extension")
+    p.add_argument("--root", default=".")
+    p.add_argument("--cache-dir")
     return parser
 
 
@@ -49,8 +62,29 @@ def _cmd_resolve(args: argparse.Namespace, get_gh: Callable[[], Gh]) -> int:
     return 0
 
 
+def _cmd_checkout(args: argparse.Namespace, get_gh: Callable[[], Gh]) -> int:
+    res = Resolution.from_json(Path(args.resolved).read_text())
+    workspace_slug = f"{ORG}/{WORKSPACE}"
+
+    def url(slug: str) -> str:
+        if slug == workspace_slug and args.workspace_remote:
+            return str(args.workspace_remote)
+        return remote_url(slug)
+
+    checkout(Path(args.root), res.shas, url=url)
+    return 0
+
+
+def _cmd_build_performance(args: argparse.Namespace, get_gh: Callable[[], Gh]) -> int:
+    cache = Path(args.cache_dir) if args.cache_dir else None
+    print(build_performance(Path(args.root), cache))
+    return 0
+
+
 _COMMANDS: dict[str, Callable[[argparse.Namespace, Callable[[], Gh]], int]] = {
     "resolve": _cmd_resolve,
+    "checkout": _cmd_checkout,
+    "build-performance": _cmd_build_performance,
 }
 
 
@@ -70,6 +104,6 @@ def main(argv: list[str] | None = None, gh: Gh | None = None) -> int:
 
     try:
         return _COMMANDS[args.command](args, get_gh)
-    except (DependsOnError, LockError, GhError) as exc:
+    except (DependsOnError, LockError, GhError, CheckoutError, CommandError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
