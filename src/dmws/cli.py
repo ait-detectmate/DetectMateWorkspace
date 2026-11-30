@@ -5,6 +5,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from dmws.advance import AdvanceError, advance_command, make_run_candidate
 from dmws.depends_on import DependsOnError
 from dmws.github import Gh, GhCli, GhError
 from dmws.checkout import CheckoutError, checkout, remote_url
@@ -42,6 +43,14 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("suite", help="run a test suite")
     p.add_argument("name", metavar="NAME", choices=SUITES)
     p.add_argument("--root", default=".")
+
+    p = sub.add_parser("advance", help="test the branch tips and advance the lock")
+    p.add_argument("--lock-file", required=True)
+    p.add_argument("--workdir", required=True)
+    p.add_argument("--cache-dir")
+    p.add_argument("--run-url", default="")
+    p.add_argument("--retry", action="store_true")
+    p.add_argument("--github-output")
     return parser
 
 
@@ -90,11 +99,27 @@ def _cmd_suite(args: argparse.Namespace, get_gh: Callable[[], Gh]) -> int:
     return run_suite(args.name, Path(args.root))
 
 
+def _cmd_advance(args: argparse.Namespace, get_gh: Callable[[], Gh]) -> int:
+    cache = Path(args.cache_dir) if args.cache_dir else None
+    lock_file = Path(args.lock_file)
+    before = lock_file.read_text() if lock_file.exists() else None
+    outcome = advance_command(lock_file, get_gh(), make_run_candidate(Path(args.workdir), cache),
+                              args.run_url, args.retry)
+    after = lock_file.read_text() if lock_file.exists() else None
+    changed = str(before != after).lower()
+    print(f"status={outcome.status} lock_changed={changed}")
+    if args.github_output:
+        with open(args.github_output, "a") as fh:
+            fh.write(f"status={outcome.status}\nlock_changed={changed}\n")
+    return 0
+
+
 _COMMANDS: dict[str, Callable[[argparse.Namespace, Callable[[], Gh]], int]] = {
     "resolve": _cmd_resolve,
     "checkout": _cmd_checkout,
     "build-performance": _cmd_build_performance,
     "suite": _cmd_suite,
+    "advance": _cmd_advance,
 }
 
 
@@ -114,6 +139,6 @@ def main(argv: list[str] | None = None, gh: Gh | None = None) -> int:
 
     try:
         return _COMMANDS[args.command](args, get_gh)
-    except (DependsOnError, LockError, GhError, CheckoutError, CommandError) as exc:
+    except (DependsOnError, LockError, GhError, CheckoutError, CommandError, AdvanceError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
