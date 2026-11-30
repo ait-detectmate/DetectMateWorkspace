@@ -40,7 +40,93 @@ def test_unknown_suite_raises(tmp_path: Path):
         run_suite("nope", tmp_path)
 
 
-@pytest.mark.parametrize("name", ["library", "service"])
-def test_later_suites_not_implemented(name, tmp_path):
-    with pytest.raises(NotImplementedError):
-        suite_commands(name, tmp_path)
+def test_service_suite_installs_upstream_checkouts_over_its_own_lock(tmp_path):
+    sync, install, test = suite_commands("service", tmp_path)
+    assert sync.env == {"UV_PROJECT_ENVIRONMENT": str(tmp_path / ".ws-venvs/service")}
+    assert sync.cwd == tmp_path / "DetectMateService"
+    assert sync.argv[-2:] == ["--python", "3.12"]
+    assert "--ignore=tests/library_integration" in test.argv
+    assert test.argv[0] == str(tmp_path / ".ws-venvs/service/bin/python")
+    assert install.argv.count("--reinstall-package") == 2
+    assert ["-e", str(tmp_path / "DetectMateLibrary")] == install.argv[-2:]
+
+
+def test_service_suite_stops_at_first_failure(tmp_path):
+    seen: list[Cmd] = []
+    assert run_suite("service", tmp_path, _fake([0, 3, 0], seen)) == 3
+    assert len(seen) == 2
+
+
+def _is_ping(cmd: Cmd) -> bool:
+    return "ping" in " ".join(cmd.argv) and "exec" in cmd.argv
+
+
+def _lib_runner(seen: list[Cmd], pytest_code=0, ping_code=0, up_code=0):
+    def runner(cmd: Cmd) -> int:
+        seen.append(cmd)
+        if "up" in cmd.argv and "compose" in cmd.argv:
+            return up_code
+        if _is_ping(cmd):
+            return ping_code
+        if "pytest" in cmd.argv:
+            return pytest_code
+        return 0
+    return runner
+
+
+def _is_down(cmd: Cmd) -> bool:
+    return cmd.argv[:2] == ["docker", "compose"] and cmd.argv[-1] == "down"
+
+
+def test_library_suite_stops_containers_even_when_tests_fail(tmp_path):
+    seen: list[Cmd] = []
+    assert run_suite("library", tmp_path, _lib_runner(seen, pytest_code=1), sleep=lambda s: None) == 1
+    assert _is_down(seen[-1])
+    assert any("pytest" in c.argv for c in seen)
+
+
+def test_library_suite_passes_and_runs_down(tmp_path):
+    seen: list[Cmd] = []
+    assert run_suite("library", tmp_path, _lib_runner(seen), sleep=lambda s: None) == 0
+    assert _is_down(seen[-1])
+    pytest_cmd = next(c for c in seen if "pytest" in c.argv)
+    assert pytest_cmd.cwd == tmp_path / "DetectMateLibrary"
+    assert {"--run-ignored", "--run-ignored-mongo", "--run-ignored-redis"} <= set(pytest_cmd.argv)
+
+
+def test_library_suite_fails_when_mongo_never_answers(tmp_path):
+    seen: list[Cmd] = []
+    sleeps: list[float] = []
+    assert run_suite("library", tmp_path, _lib_runner(seen, ping_code=7), sleep=sleeps.append) == 7
+    assert not any("pytest" in c.argv for c in seen)
+    assert _is_down(seen[-1])
+    assert sum(1 for c in seen if _is_ping(c)) == 30
+    assert len(sleeps) == 29
+
+
+def test_library_suite_runs_down_when_up_fails(tmp_path):
+    seen: list[Cmd] = []
+    assert run_suite("library", tmp_path, _lib_runner(seen, up_code=4), sleep=lambda s: None) == 4
+    assert _is_down(seen[-1])
+    assert not any(_is_ping(c) for c in seen)
+
+
+def test_library_suite_skips_down_when_install_fails(tmp_path):
+    seen: list[Cmd] = []
+    assert run_suite("library", tmp_path, _fake([0, 5], seen)) == 5
+    assert len(seen) == 2
+    assert not any("compose" in c.argv for c in seen)
+
+
+def test_library_suite_runs_down_on_exception(tmp_path):
+    seen: list[Cmd] = []
+
+    def runner(cmd: Cmd) -> int:
+        seen.append(cmd)
+        if _is_ping(cmd):
+            raise RuntimeError("boom")
+        return 0
+
+    with pytest.raises(RuntimeError):
+        run_suite("library", tmp_path, runner, sleep=lambda s: None)
+    assert _is_down(seen[-1])
