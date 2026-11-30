@@ -1,0 +1,102 @@
+name: ecosystem-check
+
+on:
+  workflow_call:
+    inputs:
+      repo:
+        type: string
+        required: true
+      sha:
+        type: string
+        required: true
+      tool_ref:
+        type: string
+        default: main
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  UV_PYTHON: "3.12"
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      resolved: ${{ steps.resolve.outputs.resolved }}
+      suites: ${{ steps.resolve.outputs.suites }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ait-detectmate/DetectMateWorkspace
+          ref: ${{ inputs.tool_ref }}
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Resolve candidate
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ inputs.repo }}
+          SHA: ${{ inputs.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/body.txt"
+          uv run ws resolve --repo "$REPO" --sha "$SHA" \
+            --body-file "$RUNNER_TEMP/body.txt" \
+            --github-output "$GITHUB_OUTPUT" \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+  suite:
+    needs: resolve
+    name: suite (${{ matrix.suite }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.resolve.outputs.suites) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ait-detectmate/DetectMateWorkspace
+          ref: ${{ inputs.tool_ref }}
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Check out candidate repos
+        env:
+          RESOLVED: ${{ needs.resolve.outputs.resolved }}
+        run: |
+          printf '%s' "$RESOLVED" > "$RUNNER_TEMP/resolved.json"
+          uv run ws checkout --root .candidate --resolved "$RUNNER_TEMP/resolved.json"
+      - name: Performance SHA
+        id: perf
+        run: echo "sha=$(git -C .candidate/DetectMatePerformance rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: .cache/perf-so
+          key: perf-so-cp312-${{ steps.perf.outputs.sha }}
+      - name: Build Performance
+        run: uv run ws build-performance --root .candidate --cache-dir .cache/perf-so
+      - name: Run suite
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: uv run ws suite "$SUITE" --root .candidate
+
+  ecosystem-result:
+    needs: [resolve, suite]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Report result
+        env:
+          RESOLVE_RESULT: ${{ needs.resolve.result }}
+          SUITE_RESULT: ${{ needs.suite.result }}
+        run: |
+          echo "resolve: $RESOLVE_RESULT"
+          echo "suite: $SUITE_RESULT"
+          [ "$RESOLVE_RESULT" = "success" ] && [ "$SUITE_RESULT" = "success" ]

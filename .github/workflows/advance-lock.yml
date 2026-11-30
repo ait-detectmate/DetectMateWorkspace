@@ -1,0 +1,71 @@
+name: advance-lock
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      retry:
+        description: Re-test a combination that already failed
+        type: boolean
+        default: false
+
+concurrency:
+  group: advance-lock
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+
+env:
+  UV_PYTHON: "3.12"
+
+jobs:
+  advance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/checkout@v4
+        with:
+          ref: lock
+          path: .lock-branch
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - name: Advance lock
+        id: advance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RETRY: ${{ inputs.retry }}
+        run: |
+          args=()
+          if [ "$RETRY" = "true" ]; then
+            args+=(--retry)
+          fi
+          uv run ws advance \
+            --lock-file .lock-branch/ecosystem.lock \
+            --workdir "$RUNNER_TEMP/candidates" \
+            --cache-dir "$RUNNER_TEMP/perf-so" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --github-output "$GITHUB_OUTPUT" \
+            "${args[@]}"
+      - name: Commit lock
+        if: steps.advance.outputs.lock_changed == 'true'
+        working-directory: .lock-branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ecosystem.lock
+          git commit -m "Advance lock"
+          git push origin HEAD:lock
+      - name: Fail on blocked or partial
+        if: steps.advance.outputs.status == 'blocked' || steps.advance.outputs.status == 'partial'
+        env:
+          STATUS: ${{ steps.advance.outputs.status }}
+        run: |
+          echo "advance status: $STATUS"
+          exit 1
