@@ -1,0 +1,31 @@
+# Known-good DetectMate commits. Written by `ws advance` on the `lock` branch. Do not edit by hand.
+
+[DetectMatePerformance]
+slug = "ait-detectmate/DetectMatePerformance"
+branch = "development"
+sha = "3e011a7b543c2f605cedab2497ee17129083042e"
+advanced_at = "2026-12-02T12:29:17Z"
+
+[DetectMateLibrary]
+slug = "ait-detectmate/DetectMateLibrary"
+branch = "development"
+sha = "3148d94cf9c85d7abb0eec2c60535ca4f25388db"
+advanced_at = "2026-12-02T12:29:17Z"
+
+[DetectMateService]
+slug = "ait-detectmate/DetectMateService"
+branch = "development"
+sha = "666f2e7a59c9185b9b670208e283bf0a8a93cd18"
+advanced_at = "2026-12-02T12:29:17Z"
+
+[DetectMateDataset]
+slug = "ait-detectmate/DetectMateDataset"
+branch = "development"
+sha = "79fb3e29915e0af2cdc806ec8509e0cacc219c0e"
+advanced_at = "2026-12-02T12:29:17Z"
+
+[DetectMateWorkspace]
+slug = "ait-detectmate/DetectMateWorkspace"
+branch = "main"
+sha = "05ac738a60c1a53546f52ff78e2fa8f51d8310e2"
+advanced_at = "2026-12-02T12:29:17Z"
