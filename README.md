@@ -1,5 +1,7 @@
 # DetectMateWorkspace
 
+[![ci](https://github.com/ait-detectmate/DetectMateWorkspace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ait-detectmate/DetectMateWorkspace/actions/workflows/ci.yml) [![lock advance](https://github.com/ait-detectmate/DetectMateWorkspace/actions/workflows/advance-lock.yml/badge.svg)](https://github.com/ait-detectmate/DetectMateWorkspace/actions/workflows/advance-lock.yml)
+
 Workspace and cross-repo compatibility tests for DetectMate. This repo holds the `dmws` tooling (CLI `ws`), the cross-repo tests, and the GitHub workflows that check every pull request in a DetectMate repo against the rest of the ecosystem. The child repos (Performance, Library, Service, Dataset) live in their own repos and are cloned next to this one as gitignored folders.
 
 ## Quick start
@@ -42,10 +44,10 @@ Suites run as parallel jobs. `fast` always runs; the downstream suites depend on
 | Service, Dataset, Workspace | `fast` |
 
 - `fast`: `tests/fast/` in the `env/` project.
-- `library`: the Library's Mongo/Redis tests. Needs Docker (docker compose, ports 27017 and 6379).
+- `library`: the Library's tests, including the Mongo/Redis ones (`--run-ignored`, `--run-ignored-mongo`, `--run-ignored-redis`). Needs Docker (docker compose, ports 27017 and 6379).
 - `service`: the Service tests against the checked-out Performance and Library.
 
-The workflow and `ws` always come from workspace `main`. The tests and `env/` come from the workspace commit in the lock. Child-repo suite environments go to `.ws-venvs/<suite>` and use Python 3.12.
+The workflow and `ws` always come from workspace `main` (for workspace PRs, the PR head). The tests and `env/` come from the workspace commit in the lock. Child-repo suite environments go to `.ws-venvs/<suite>` and use Python 3.12.
 
 ## Paired changes
 
@@ -91,12 +93,12 @@ uv run ws suite service
 
 ```sh
 uv run ws resolve > r.json
-uv run ws checkout --root <empty dir> --resolved r.json
+uv run ws checkout --root <dir> --resolved r.json
 uv run ws build-performance --root <dir>
 uv run ws suite fast --root <dir>
 ```
 
-`ws checkout` only fills an empty directory. To reproduce a PR's check, add `--repo <Repo> --sha <head sha> --body-file <PR body>` to `resolve`.
+`<dir>` must be empty or not yet exist; `ws checkout` refuses a non-empty one. To reproduce a PR's check, add `--repo <Repo> --sha <head sha> --body-file <PR body>` to `resolve`.
 
 ## Known limits
 
