@@ -7,18 +7,14 @@ Tests verify the full data flow where:
 """
 from detectmatelibrary.parsers.template_matcher import MatcherParser
 
-from library_integration_base import start_service, cleanup_service, free_port, AUDIT_LOG
+from library_integration_base import start_service, cleanup_service, free_port, wait_until_running, AUDIT_LOG
 import time
 import uuid
 from pathlib import Path
-from subprocess import Popen
 from typing import Generator
 import pytest
 import pynng
-import sys
 import os
-import json
-from subprocess import PIPE
 from detectmatelibrary.schemas import ParserSchema, DetectorSchema
 from detectmatelibrary.helper.from_to import From
 pytest_plugins = ["library_integration_base_fixtures"]
@@ -112,29 +108,12 @@ class TestFullPipeline:
 
     def test_all_services_start_successfully(self, running_pipeline_services: dict) -> None:
         """Verify all three services start and respond to ping."""
-        module_path = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         for service_name, host, port in [
             ("parser", running_pipeline_services["http_host"], running_pipeline_services["parser_http_port"]),
             ("detector", running_pipeline_services["http_host"],
              running_pipeline_services["detector_http_port"]),
         ]:
-            max_retries = 10
-            url = f"http://{host}:{port}"
-            for attempt in range(max_retries):
-                status = Popen([sys.executable, "-m", "service.client", "--url",
-                                url, "status"], cwd=module_path, stdout=PIPE)
-                stdout = status.communicate(timeout=5)
-                time.sleep(1)
-                try:
-                    data = json.loads(stdout[0])
-                    if data.get("status", {}).get("running"):
-                        break
-                except json.JSONDecodeError:
-                    # Service may not yet be returning valid JSON; retry until max_retries is reached.
-                    pass
-                if attempt == max_retries - 1:
-                    raise RuntimeError(f"Service not ready within {max_retries} attempts")
-                time.sleep(0.2)
+            wait_until_running(f"http://{host}:{port}")
 
     def test_single_pipeline_flow(self, running_pipeline_services: dict) -> None:
         """Test a single message flowing through the entire pipeline."""

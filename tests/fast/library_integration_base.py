@@ -5,7 +5,9 @@ import signal
 import socket
 import yaml
 import sys
-from subprocess import Popen, PIPE, TimeoutExpired
+import urllib.error
+import urllib.request
+from subprocess import Popen, TimeoutExpired
 
 
 AUDIT_LOG = str(Path(__file__).parent / "audit.log")
@@ -22,6 +24,36 @@ def free_port() -> str:
         return str(s.getsockname()[1])
 
 
+def wait_until_running(url: str, proc: Popen | None = None, timeout: float = 60.0) -> dict:
+    """Poll ``{url}/api/v1/status`` until the service reports it is running.
+
+    Polls in-process (no subprocess), so a slow interpreter start under load
+    cannot make the probe itself time out. Connection errors, non-200
+    responses and invalid JSON count as "not ready yet". Raises RuntimeError
+    if ``proc`` exits or the deadline passes.
+    """
+    deadline = time.monotonic() + timeout
+    last_error = "no response yet"
+    while True:
+        if proc is not None and proc.poll() is not None:
+            raise RuntimeError(f"Service process for {url} exited with code {proc.returncode}")
+        try:
+            with urllib.request.urlopen(f"{url}/api/v1/status", timeout=2) as resp:
+                if resp.status == 200:
+                    data = json.loads(resp.read())
+                    if data.get("status", {}).get("running"):
+                        return data
+                    last_error = "service not running yet"
+                else:
+                    last_error = f"HTTP {resp.status}"
+        except (urllib.error.URLError, OSError, ValueError, AttributeError) as e:
+            # URLError, ConnectionError, socket timeouts (OSError), invalid JSON (ValueError)
+            last_error = repr(e)
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"Service at {url} not running within {timeout}s (last error: {last_error})")
+        time.sleep(0.5)
+
+
 def start_service(module_path, settings, config, settings_file, config_file):
     with open(settings_file, "w") as f:
         yaml.dump(settings, f)
@@ -31,30 +63,27 @@ def start_service(module_path, settings, config, settings_file, config_file):
     proc = Popen([sys.executable, "-m", "service.cli", "--settings",
                  str(settings_file), "--config", str(config_file)], cwd=module_path)
 
-    max_retries = 10
-    for attempt in range(max_retries):
-        status = Popen([sys.executable, "-m", "service.client", "--url",
-                       url, "status"], cwd=module_path, stdout=PIPE)
-        stdout = status.communicate(timeout=5)
-        time.sleep(1)
+    try:
+        wait_until_running(url, proc)
+    except RuntimeError:
+        proc.terminate()
         try:
-            data = json.loads(stdout[0])
-            if data.get("status", {}).get("running"):
-                break
-        except json.JSONDecodeError:
-            # Service may not yet be returning valid JSON; ignore and retry until max_retries is reached.
-            pass
-        if attempt == max_retries - 1:
-            proc.terminate()
             proc.wait(timeout=5)
-            raise RuntimeError(f"Service not ready within {max_retries} attempts")
-        time.sleep(0.2)
+        except TimeoutExpired:
+            proc.kill()
+            proc.wait()
+        raise
     return proc, url
 
 
 def cleanup_service(module_path, proc, url):
     stop = Popen([sys.executable, "-m", "service.client", "--url", url, "stop"], cwd=module_path)
-    stop.communicate(timeout=5)
+    try:
+        stop.communicate(timeout=5)
+    except TimeoutExpired:
+        # Slow stop client: reap it and fall through to SIGINT/kill below
+        stop.kill()
+        stop.wait()
     proc.send_signal(signal.SIGINT)
     try:
         proc.wait(timeout=5)
