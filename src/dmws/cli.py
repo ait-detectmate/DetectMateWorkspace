@@ -20,6 +20,11 @@ from dmws.suites import SUITES, run_suite
 NO_LOCK = "No lock yet: run the advance-lock workflow first."
 
 
+def _abs_path(value: str) -> Path:
+    """argparse type: resolve once at the CLI boundary, so a cwd change later cannot double it."""
+    return Path(value).resolve()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ws", description="DetectMate workspace tool")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -33,21 +38,21 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--summary")
 
     p = sub.add_parser("checkout", help="fill an empty directory with the resolved commits")
-    p.add_argument("--root", default=".")
+    p.add_argument("--root", type=_abs_path, default=".")
     p.add_argument("--resolved", required=True)
     p.add_argument("--workspace-remote", help="URL to fetch the workspace repo from")
 
     p = sub.add_parser("build-performance", help="compile the Performance extension")
-    p.add_argument("--root", default=".")
+    p.add_argument("--root", type=_abs_path, default=".")
     p.add_argument("--cache-dir")
 
     p = sub.add_parser("suite", help="run a test suite")
     p.add_argument("name", metavar="NAME", choices=SUITES)
-    p.add_argument("--root", default=".")
+    p.add_argument("--root", type=_abs_path, default=".")
 
     p = sub.add_parser("advance", help="test the branch tips and advance the lock")
     p.add_argument("--lock-file", required=True)
-    p.add_argument("--workdir", required=True)
+    p.add_argument("--workdir", type=_abs_path, required=True)
     p.add_argument("--cache-dir")
     p.add_argument("--run-url", default="")
     p.add_argument("--retry", action="store_true")
@@ -91,25 +96,25 @@ def _cmd_checkout(args: argparse.Namespace, get_gh: Callable[[], Gh]) -> int:
             return str(args.workspace_remote)
         return remote_url(slug)
 
-    checkout(Path(args.root), res.shas, url=url)
+    checkout(args.root, res.shas, url=url)
     return 0
 
 
 def _cmd_build_performance(args: argparse.Namespace, get_gh: Callable[[], Gh]) -> int:
     cache = Path(args.cache_dir) if args.cache_dir else None
-    print(build_performance(Path(args.root), cache))
+    print(build_performance(args.root, cache))
     return 0
 
 
 def _cmd_suite(args: argparse.Namespace, get_gh: Callable[[], Gh]) -> int:
-    return run_suite(args.name, Path(args.root))
+    return run_suite(args.name, args.root)
 
 
 def _cmd_advance(args: argparse.Namespace, get_gh: Callable[[], Gh]) -> int:
     cache = Path(args.cache_dir) if args.cache_dir else None
     lock_file = Path(args.lock_file)
     before = lock_file.read_text() if lock_file.exists() else None
-    outcome = advance_command(lock_file, get_gh(), make_run_candidate(Path(args.workdir), cache),
+    outcome = advance_command(lock_file, get_gh(), make_run_candidate(args.workdir, cache),
                               args.run_url, args.retry)
     after = lock_file.read_text() if lock_file.exists() else None
     changed = str(before != after).lower()
