@@ -15,7 +15,7 @@ This folder is the `DetectMateWorkspace` repo (`ait-detectmate/DetectMateWorkspa
 | `DetectMatePerformance/` | C++ (CMake/pybind) + Polars speedups, a dependency of the Library | github `ait-detectmate/DetectMatePerformance`, `development` |
 | `DetectMateDataset/` | Datasets for DetectMate | github `ait-detectmate/DetectMateDataset`, `development` |
 
-Dependency chain: Performance → Library → Service, and Dataset → Performance. Service pulls the Library from GitHub (not this local folder), so local Library changes don't reach Service unless you install the local copy.
+Dependency chain: Performance → Library → Service, and Dataset → Performance. Service installs a pinned Library release from PyPI (not this local folder), so local Library changes don't reach Service unless you install the local copy.
 
 `DetectMateLibrary/AGENTS.md` has the Library's architecture and rules. Read it before changing Library code. It forbids `Co-Authored-By` lines in commits and PR messages, and committing `docs/design/`.
 
@@ -33,6 +33,10 @@ Python 3.12, `uv`, and `prek` for pre-commit hooks.
 - Lock: the tested combination of child repo commits is pinned in `ecosystem.lock` on the `lock` branch; only `ws advance` writes it.
 - `Depends-On:` lines: a PR body line `Depends-On: ait-detectmate/<Repo>#<number>` makes checks test that PR together with this one.
 - `scripts/merge-pair.sh` merges two dependent PRs in order (README has details).
+- Where tests go:
+  - A test that checks repos working together, such as a Library component run inside the Service, goes in this repo's `tests/fast/`.
+  - A test of one repo's own code stays in that repo, even when it uses another repo.
+  - Don't add cross-repo tests to the Library or the Service, including the Service's `tests/library_integration/`. The Service's CI tests against a pinned Library release, so it can't see unreleased Library changes.
 
 ## Local-only material
 

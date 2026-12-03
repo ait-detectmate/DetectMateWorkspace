@@ -97,6 +97,12 @@ To retry without a new commit, close the issue, or dispatch the workflow with th
 gh workflow run advance-lock.yml -R ait-detectmate/DetectMateWorkspace -f retry=true
 ```
 
+## Where tests go
+
+A test that checks repos working together, such as a Library parser or detector running inside the Service, goes in `tests/fast/` here. Workspace PR checks run this suite against the exact combination of resolved commits, including paired PR heads, rather than relying on the Library version selected by the Service's own CI.
+
+A test of one repo's own code stays in that repo, even when it uses another repo as a dependency. The `library` and `service` suites run those tests against the checked-out commits anyway.
+
 ## Project board sync
 
 `board-sync.yml` runs every hour (at minute 17) and on dispatch. It runs `ws board-sync`, which adds every open issue that is not yet on the [DetectMate project board](https://github.com/orgs/ait-detectmate/projects/3) and sets its Status to Backlog. It never changes an item that is already on the board, archived items included, and never touches closed issues.
