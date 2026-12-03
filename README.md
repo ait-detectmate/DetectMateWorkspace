@@ -10,12 +10,12 @@ Run it as `uv run ws <command>` from this folder, like every command in this REA
 
 | Command | Run by | What it does |
 |---|---|---|
-| `build-performance` | you, CI | Compile the C++ extension in DetectMatePerformance |
 | `suite <name>` | you, CI | Run one test suite: `fast`, `library` or `service` (see How PR checks work) |
 | `merge-pair` | you, through `scripts/merge-pair.sh` | Merge dependent PRs in dependency order, then trigger a lock advance |
 | `resolve` | CI, or you to reproduce a check | Work out which commit of each repo a PR check tests, and which suites it runs |
 | `checkout` | CI, or you to reproduce a check | Clone those commits into an empty directory |
 | `advance` | CI | Test the newest commit of every repo together and, if they pass, write the new lock |
+| `build-performance` | you, CI | Compile the C++ extension in DetectMatePerformance |
 
 ## Working locally
 
