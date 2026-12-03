@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/ait-detectmate/DetectMateWorkspace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ait-detectmate/DetectMateWorkspace/actions/workflows/ci.yml) [![lock advance](https://github.com/ait-detectmate/DetectMateWorkspace/actions/workflows/advance-lock.yml/badge.svg)](https://github.com/ait-detectmate/DetectMateWorkspace/actions/workflows/advance-lock.yml)
 
-DetectMate is a component-based library for log parsing and anomaly detection, split into four repos: Performance, Library, Service and Dataset. This repo tests them together. Every PR in any of them, or in this repo, is checked against the last combination of the other repos' commits that passed together, called the *lock*. You can run the same tests on your local clones. The `ws` command (Python package `dmws`) does both. The four repos are cloned next to this one as gitignored folders.
+DetectMate is a component-based library for log parsing and anomaly detection, split into four repos: Performance, Library, Service and Dataset. This repo tests them together. Every PR in any of them, or in this repo, is checked against the last combination of the other repos' commits that passed together, called the *lock*. You can run the same tests on your local clones. The `ws` command (Python package `dmws`) does both. The four repos are cloned into this repo's folder as gitignored subfolders.
 
 ## The ws command
 
@@ -27,11 +27,10 @@ Needs Python 3.12, `uv`, `git`, and for the Performance build `cmake` and a C++ 
 
 The two uv projects are this repo (the `ws` tool) and `env/`, whose dependencies are the child repo folders, installed editable, so the `fast` suite tests your clones.
 
-**Local mode** tests your sibling clones as they are:
+**Local mode** tests your local clones as they are:
 
 ```sh
-uv run ws build-performance    # compile the Performance extension
-uv run ws suite fast           # the cross-repo tests
+uv run ws build-performance && uv run ws suite fast   # compile Performance, then the cross-repo tests
 uv run ws suite library        # needs Docker
 uv run ws suite service
 ```
@@ -45,7 +44,7 @@ uv run ws build-performance --root <dir>
 uv run ws suite fast --root <dir>
 ```
 
-`<dir>` must be empty or not yet exist; `ws checkout` refuses a non-empty one. To reproduce a PR's check, add `--repo <Repo> --sha <head sha> --body-file <PR body>` to `resolve`.
+`<dir>` must be empty or not yet exist; `ws checkout` refuses a non-empty one. `r.json` lists the suites the check runs under `suites`: run each one as above, with `--root <dir>`. To reproduce a PR's check, add `--repo <Repo> --sha <head sha> --body-file <PR body>` to `resolve`. `<Repo>` is the full repo name, such as `DetectMateLibrary`, and `<PR body>` is a file holding the PR's description.
 
 ## How PR checks work
 
@@ -85,7 +84,7 @@ The check then tests that PR together with this one. A full PR URL is also accep
 scripts/merge-pair.sh <URL> <URL> [--method merge|squash|rebase] [--dry-run]
 ```
 
-After the first merge comes a red window of about 10 minutes, until the lock advances: the other repo's PR checks still run against a lock that predates the merge, so they can fail. A check that fails inside the window passes on re-run.
+After the first merge comes a red window of about 10 minutes, until the lock advances: the other repo's PR checks still run against a lock that predates the merge, so they can fail. A check that fails inside the window passes when re-run after the lock advances.
 
 ### Lock advance
 
