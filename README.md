@@ -105,7 +105,7 @@ A test of one repo's own code stays in that repo, even when it uses another repo
 
 ## Project board sync
 
-`board-sync.yml` runs every hour (at minute 17) and on dispatch. It runs `ws board-sync`, which adds every open issue that is not yet on the [DetectMate project board](https://github.com/orgs/ait-detectmate/projects/3) and sets its Status to Backlog. It never changes an item that is already on the board, archived items included, and never touches closed issues.
+`board-sync.yml` runs every hour (at minute 41) and on dispatch. It runs `ws board-sync`, which adds every open issue that is not yet on the [DetectMate project board](https://github.com/orgs/ait-detectmate/projects/3) and sets its Status to Backlog. It never changes an item that is already on the board, archived items included, and never touches closed issues.
 
 Synced repos (`BOARD_REPOS` in `src/dmws/repos.py`): DetectMateLibrary, DetectMateService, DetectMatePerformance, DetectMateDataset, DetectMateWorkspace, fluent-plugin-nng, fluent-plugin-detectmate and DetectMateWebsite. The app must be installed on each of them; that is also how the job reads a private repo. Issues in DetectMateExperiments and DetectMateAlertInterpretation are added to the board by hand.
 
