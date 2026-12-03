@@ -101,7 +101,7 @@ gh workflow run advance-lock.yml -R ait-detectmate/DetectMateWorkspace -f retry=
 
 `board-sync.yml` runs every hour (at minute 17) and on dispatch. It runs `ws board-sync`, which adds every open issue that is not yet on the [DetectMate project board](https://github.com/orgs/ait-detectmate/projects/3) and sets its Status to Backlog. It never changes an item that is already on the board, archived items included, and never touches closed issues.
 
-Synced repos (`BOARD_REPOS` in `src/dmws/repos.py`): DetectMateLibrary, DetectMateService, DetectMatePerformance, DetectMateDataset, DetectMateWorkspace, fluent-plugin-nng and fluent-plugin-detectmate. These are the public repos. Private repos are not synced, because reading them would need a `repo`-scoped token. The board's built-in auto-add workflow covers DetectMateWebsite. Issues in DetectMateExperiments and DetectMateAlertInterpretation are added to the board by hand.
+Synced repos (`BOARD_REPOS` in `src/dmws/repos.py`): DetectMateLibrary, DetectMateService, DetectMatePerformance, DetectMateDataset, DetectMateWorkspace, fluent-plugin-nng, fluent-plugin-detectmate and DetectMateWebsite. The app must be installed on each of them; that is also how the job reads a private repo. Issues in DetectMateExperiments and DetectMateAlertInterpretation are added to the board by hand.
 
 A dispatched run is a dry run unless you turn the `dry_run` input off. It prints what it would add:
 
@@ -111,7 +111,7 @@ gh workflow run board-sync.yml -R ait-detectmate/DetectMateWorkspace -f dry_run=
 
 To check locally with your own `gh` login: `uv run ws board-sync --dry-run`.
 
-The job acts as the org's GitHub App DetectMate Board Sync, so its changes on the board show as made by the app, not by a person. The app is installed on the synced repos, with two permissions: Issues read-only, and organization Projects read and write. Each run creates an installation token that expires within an hour. Never give the app more permissions: anyone who can change a workflow on `main` can use them.
+The job acts as the org's GitHub App DetectMate Board Sync, so its changes on the board show as made by the app, not by a person. The app is installed on the synced repos listed above, with two permissions: Issues read-only, and organization Projects read and write. Each run creates an installation token that expires within an hour. Never give the app more permissions: anyone who can change a workflow on `main` can use them.
 
 The job runs in the Actions environment `board`, whose deployment branches are limited to `main`, so a workflow started from another branch never sees the key. The environment holds the variable `BOARD_APP_CLIENT_ID` (the app's client ID) and the secret `BOARD_APP_PRIVATE_KEY` (its private key). To replace the key, an org owner generates a new one in the app's settings, updates the secret, and deletes the old key there.
 

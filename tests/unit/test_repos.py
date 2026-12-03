@@ -31,7 +31,7 @@ def test_slug_and_unknown_repo():
         get_repo("Nope")
 
 
-def test_board_repos_are_the_public_repos():
+def test_board_repos_are_the_synced_repos():
     assert BOARD_REPOS == ("DetectMateLibrary", "DetectMateService", "DetectMatePerformance",
                            "DetectMateDataset", "DetectMateWorkspace", "fluent-plugin-nng",
-                           "fluent-plugin-detectmate")
+                           "fluent-plugin-detectmate", "DetectMateWebsite")
