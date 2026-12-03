@@ -27,6 +27,18 @@ REPOS: tuple[Repo, ...] = (
 REPO_NAMES: tuple[str, ...] = tuple(r.name for r in REPOS)
 CHILDREN: tuple[str, ...] = tuple(n for n in REPO_NAMES if n != WORKSPACE)
 
+# Public repos whose open issues `ws board-sync` puts on the org project board.
+# Separate from REPOS (the lock set). Private repos are left out: reading them needs a repo-scoped token.
+BOARD_REPOS: tuple[str, ...] = (
+    "DetectMateLibrary",
+    "DetectMateService",
+    "DetectMatePerformance",
+    "DetectMateDataset",
+    WORKSPACE,
+    "fluent-plugin-nng",
+    "fluent-plugin-detectmate",
+)
+
 _PERFORMANCE = "DetectMatePerformance"
 _LIBRARY = "DetectMateLibrary"
 _SERVICE = "DetectMateService"

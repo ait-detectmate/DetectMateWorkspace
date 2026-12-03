@@ -1,4 +1,4 @@
-from dmws.repos import CHILDREN, REPO_NAMES, advance_suites, get_repo, pr_suites
+from dmws.repos import BOARD_REPOS, CHILDREN, REPO_NAMES, advance_suites, get_repo, pr_suites
 
 import pytest
 
@@ -29,3 +29,9 @@ def test_slug_and_unknown_repo():
     assert get_repo("DetectMateLibrary").slug == "ait-detectmate/DetectMateLibrary"
     with pytest.raises(ValueError, match="unknown repo"):
         get_repo("Nope")
+
+
+def test_board_repos_are_the_public_repos():
+    assert BOARD_REPOS == ("DetectMateLibrary", "DetectMateService", "DetectMatePerformance",
+                           "DetectMateDataset", "DetectMateWorkspace", "fluent-plugin-nng",
+                           "fluent-plugin-detectmate")
