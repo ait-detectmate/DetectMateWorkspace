@@ -37,3 +37,9 @@ repos:
       entry: scripts/check-denylist.sh
       language: script
       types: [text]
+    - id: sync-agent-docs
+      name: AGENTS.md and CLAUDE.md identical
+      entry: scripts/sync-agent-docs.sh
+      language: script
+      pass_filenames: false
+      always_run: true
