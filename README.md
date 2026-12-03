@@ -111,9 +111,9 @@ gh workflow run board-sync.yml -R ait-detectmate/DetectMateWorkspace -f dry_run=
 
 To check locally with your own `gh` login: `uv run ws board-sync --dry-run`.
 
-The job runs in the Actions environment `board`, whose deployment branches are limited to `main`, so a workflow started from another branch never sees the secret. The secret `BOARD_TOKEN` is a classic personal access token from viktorbeck98's account with the `project` scope only. Never give it `repo` or `public_repo`: public issues can be read without either.
+The job acts as the org's GitHub App DetectMate Board Sync, so its changes on the board show as made by the app, not by a person. The app is installed on the synced repos, with two permissions: Issues read-only, and organization Projects read and write. Each run creates an installation token that expires within an hour. Never give the app more permissions: anyone who can change a workflow on `main` can use them.
 
-Token expires: YYYY-MM-DD. Renew it before then, or the hourly run turns red.
+The job runs in the Actions environment `board`, whose deployment branches are limited to `main`, so a workflow started from another branch never sees the key. The environment holds the variable `BOARD_APP_CLIENT_ID` (the app's client ID) and the secret `BOARD_APP_PRIVATE_KEY` (its private key). To replace the key, an org owner generates a new one in the app's settings, updates the secret, and deletes the old key there.
 
 ## Layout
 
