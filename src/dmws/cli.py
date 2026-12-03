@@ -6,6 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from dmws.advance import AdvanceError, advance_command, make_run_candidate
+from dmws.board_sync import BoardSyncError, sync_board
 from dmws.depends_on import DependsOnError
 from dmws.github import Gh, GhCli, GhError
 from dmws.checkout import CheckoutError, checkout, remote_url
@@ -62,6 +63,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("urls", nargs="+", metavar="URL")
     p.add_argument("--method", choices=("merge", "squash", "rebase"), default="merge")
     p.add_argument("--dry-run", action="store_true")
+
+    p = sub.add_parser("board-sync", help="add open issues missing from the project board to Backlog")
+    p.add_argument("--dry-run", action="store_true", help="only print what would be added")
     return parser
 
 
@@ -130,6 +134,11 @@ def _cmd_merge_pair(args: argparse.Namespace, get_gh: Callable[[], Gh]) -> int:
     return 0
 
 
+def _cmd_board_sync(args: argparse.Namespace, get_gh: Callable[[], Gh]) -> int:
+    sync_board(get_gh(), dry_run=args.dry_run)
+    return 0
+
+
 _COMMANDS: dict[str, Callable[[argparse.Namespace, Callable[[], Gh]], int]] = {
     "resolve": _cmd_resolve,
     "checkout": _cmd_checkout,
@@ -137,6 +146,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace, Callable[[], Gh]], int]] = {
     "suite": _cmd_suite,
     "advance": _cmd_advance,
     "merge-pair": _cmd_merge_pair,
+    "board-sync": _cmd_board_sync,
 }
 
 
@@ -157,6 +167,6 @@ def main(argv: list[str] | None = None, gh: Gh | None = None) -> int:
     try:
         return _COMMANDS[args.command](args, get_gh)
     except (DependsOnError, LockError, GhError, CheckoutError, CommandError, AdvanceError,
-            MergePairError) as exc:
+            MergePairError, BoardSyncError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

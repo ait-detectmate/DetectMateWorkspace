@@ -2,6 +2,7 @@ import pytest
 from fakes import FakeGh
 
 from dmws.board_sync import BoardSyncError, sync_board
+from dmws.cli import main
 from dmws.github import BoardInfo, OpenIssue
 from dmws.repos import BOARD_REPOS
 
@@ -64,3 +65,10 @@ def test_default_repos_are_the_board_repos():
     gh = FakeGh(board_meta=BOARD)
     sync_board(gh, out=lambda _: None)
     assert gh.opened == [f"ait-detectmate/{name}" for name in BOARD_REPOS]
+
+
+def test_cli_board_sync(capsys):
+    assert main(["board-sync", "--dry-run"], gh=FakeGh(board_meta=BOARD)) == 0
+    assert "board-sync: nothing to add" in capsys.readouterr().out
+    assert main(["board-sync"], gh=FakeGh(board_meta=BoardInfo("PVT_1", "F", {}))) == 1
+    assert capsys.readouterr().err.startswith("error: ")

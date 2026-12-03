@@ -16,6 +16,7 @@ Run it as `uv run ws <command>` from this folder, like every command in this REA
 | `resolve` | CI, or you to reproduce a check | Work out which commit of each repo a PR check tests, and which suites it runs |
 | `checkout` | CI, or you to reproduce a check | Clone those commits into an empty directory |
 | `advance` | CI | Test the newest commit of every repo together and, if they pass, write the new lock |
+| `board-sync` | CI, or you with `--dry-run` | Add open issues that are missing from the project board, in Backlog (see Project board sync) |
 
 ## Working locally
 
@@ -96,6 +97,24 @@ To retry without a new commit, close the issue, or dispatch the workflow with th
 gh workflow run advance-lock.yml -R ait-detectmate/DetectMateWorkspace -f retry=true
 ```
 
+## Project board sync
+
+`board-sync.yml` runs every hour (at minute 17) and on dispatch. It runs `ws board-sync`, which adds every open issue that is not yet on the [DetectMate project board](https://github.com/orgs/ait-detectmate/projects/3) and sets its Status to Backlog. It never changes an item that is already on the board, archived items included, and never touches closed issues.
+
+Synced repos (`BOARD_REPOS` in `src/dmws/repos.py`): DetectMateLibrary, DetectMateService, DetectMatePerformance, DetectMateDataset, DetectMateWorkspace, fluent-plugin-nng and fluent-plugin-detectmate. These are the public repos. Private repos are not synced, because reading them would need a `repo`-scoped token. The board's built-in auto-add workflow covers DetectMateWebsite. Issues in DetectMateExperiments and DetectMateAlertInterpretation are added to the board by hand.
+
+A dispatched run is a dry run unless you turn the `dry_run` input off. It prints what it would add:
+
+```sh
+gh workflow run board-sync.yml -R ait-detectmate/DetectMateWorkspace -f dry_run=true
+```
+
+To check locally with your own `gh` login: `uv run ws board-sync --dry-run`.
+
+The job runs in the Actions environment `board`, whose deployment branches are limited to `main`, so a workflow started from another branch never sees the secret. The secret `BOARD_TOKEN` is a classic personal access token from viktorbeck98's account with the `project` scope only. Never give it `repo` or `public_repo`: public issues can be read without either.
+
+Token expires: YYYY-MM-DD. Renew it before then, or the hourly run turns red.
+
 ## Layout
 
 | Path | Contents |
@@ -108,11 +127,11 @@ gh workflow run advance-lock.yml -R ait-detectmate/DetectMateWorkspace -f retry=
 | `bootstrap.sh` | clone child repos and sync both uv projects |
 | `scripts/merge-pair.sh` | merge dependent PRs in order |
 | `scripts/check-denylist.sh` | pre-commit denylist check |
-| `.github/workflows/` | `ecosystem-check.yml`, `advance-lock.yml`, `ci.yml` |
+| `.github/workflows/` | `ecosystem-check.yml`, `advance-lock.yml`, `ci.yml`, `board-sync.yml` |
 | `project_work/` | local-only, gitignored |
 
 ## Known limits
 
 - Tool and workflow changes on `main` take effect immediately and are not locked.
-- GitHub disables scheduled workflows after 60 days without repo activity, which stops the lock advancing.
+- GitHub disables scheduled workflows after 60 days without repo activity, which stops the lock advancing and the board sync.
 - `ws build-performance` rewrites the tracked `.so` in `DetectMatePerformance/src/detectmateperformance/lib/` in your Performance clone.
