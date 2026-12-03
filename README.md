@@ -2,16 +2,99 @@
 
 [![ci](https://github.com/ait-detectmate/DetectMateWorkspace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ait-detectmate/DetectMateWorkspace/actions/workflows/ci.yml) [![lock advance](https://github.com/ait-detectmate/DetectMateWorkspace/actions/workflows/advance-lock.yml/badge.svg)](https://github.com/ait-detectmate/DetectMateWorkspace/actions/workflows/advance-lock.yml)
 
-Workspace and cross-repo compatibility tests for DetectMate. This repo holds the `dmws` tooling (CLI `ws`), the cross-repo tests, and the GitHub workflows that check every pull request in a DetectMate repo against the rest of the ecosystem. The child repos (Performance, Library, Service, Dataset) live in their own repos and are cloned next to this one as gitignored folders.
+DetectMate is a component-based library for log parsing and anomaly detection, split into four repos: Performance, Library, Service and Dataset. This repo tests them together. Every PR in any of them, or in this repo, is checked against the last combination of the other repos' commits that passed together, called the *lock*. You can run the same tests on your local clones. The `ws` command (Python package `dmws`) does both. The four repos are cloned next to this one as gitignored folders.
 
-## Quick start
+## The ws command
+
+Run it as `uv run ws <command>` from this folder, like every command in this README.
+
+| Command | Run by | What it does |
+|---|---|---|
+| `build-performance` | you, CI | Compile the C++ extension in DetectMatePerformance |
+| `suite <name>` | you, CI | Run one test suite: `fast`, `library` or `service` (see How PR checks work) |
+| `merge-pair` | you, through `scripts/merge-pair.sh` | Merge dependent PRs in dependency order, then trigger a lock advance |
+| `resolve` | CI, or you to reproduce a check | Work out which commit of each repo a PR check tests, and which suites it runs |
+| `checkout` | CI, or you to reproduce a check | Clone those commits into an empty directory |
+| `advance` | CI | Test the newest commit of every repo together and, if they pass, write the new lock |
+
+## Working locally
 
 Needs Python 3.12, `uv`, `git`, and for the Performance build `cmake` and a C++ compiler.
 
 ```sh
-./bootstrap.sh                 # clone missing child repos on `development`, run uv sync (flags: --ssh, --no-sync)
+./bootstrap.sh    # clone missing child repos on `development`, sync both uv projects (flags: --ssh, --no-sync)
+```
+
+The two uv projects are this repo (the `ws` tool) and `env/`, whose dependencies are the child repo folders, installed editable, so the `fast` suite tests your clones.
+
+**Local mode** tests your sibling clones as they are:
+
+```sh
 uv run ws build-performance    # compile the Performance extension
-uv run ws suite fast           # run the cross-repo tests
+uv run ws suite fast           # the cross-repo tests
+uv run ws suite library        # needs Docker
+uv run ws suite service
+```
+
+**Lock mode** reproduces what CI tested, in a separate directory. `ws resolve` fetches the lock from the `lock` branch through `gh` (run `gh auth login` first), or reads a local file with `--lock-file <path>`. Before the first lock advance it prints "No lock yet".
+
+```sh
+uv run ws resolve > r.json
+uv run ws checkout --root <dir> --resolved r.json
+uv run ws build-performance --root <dir>
+uv run ws suite fast --root <dir>
+```
+
+`<dir>` must be empty or not yet exist; `ws checkout` refuses a non-empty one. To reproduce a PR's check, add `--repo <Repo> --sha <head sha> --body-file <PR body>` to `resolve`.
+
+## How PR checks work
+
+The lock is `ecosystem.lock` on this repo's `lock` branch: one commit per repo, the last combination that passed together. Only `ws advance` writes it (see Lock advance below).
+
+A PR check in any repo (Performance, Library, Service, Dataset or this one) takes the lock, replaces the PR's repo with the PR head commit, and tests that combination.
+
+The Library depends on Performance, the Service on the Library, and Dataset on Performance. Suites run as parallel jobs. `fast` always runs; a PR also runs the suites of the repos that depend on its repo:
+
+| PR in | Suites |
+|---|---|
+| Performance | `fast`, `library`, `service` |
+| Library | `fast`, `service` |
+| Service, Dataset, Workspace | `fast` |
+
+- `fast`: `tests/fast/` in the `env/` project.
+- `library`: the Library's tests, including the Mongo/Redis ones (`--run-ignored`, `--run-ignored-mongo`, `--run-ignored-redis`). Needs Docker (docker compose, ports 27017 and 6379).
+- `service`: the Service tests against the checked-out Performance and Library.
+
+The workflow and `ws` always come from workspace `main` (for workspace PRs, the PR head). The tests and `env/` come from the workspace commit in the lock. Child-repo suite environments go to `.ws-venvs/<suite>` and use Python 3.12.
+
+### Paired changes
+
+When a change spans repos, put a line in the PR body:
+
+```
+Depends-On: ait-detectmate/DetectMateLibrary#123
+```
+
+The check then tests that PR together with this one. A full PR URL is also accepted. These fail the check: a malformed line, another org, an unknown repo, the PR's own repo, two PRs for one repo, or a closed-unmerged PR.
+
+### Merging a pair
+
+`scripts/merge-pair.sh` checks that every PR is open, approved and green, merges them in dependency order, then dispatches `advance-lock.yml`:
+
+```sh
+scripts/merge-pair.sh <URL> <URL> [--method merge|squash|rebase] [--dry-run]
+```
+
+After the first merge comes a red window of about 10 minutes, until the lock advances: the other repo's PR checks still run against a lock that predates the merge, so they can fail. A check that fails inside the window passes on re-run.
+
+### Lock advance
+
+`advance-lock.yml` runs every 10 minutes and on dispatch. It tests the branch tips (the newest commit on each repo's tracked branch: `development` for the child repos, `main` for this one) together and, if they pass, writes the new `ecosystem.lock` to the `lock` branch. If the lock cannot move, it opens (or updates) an issue labelled `lock-advance` listing the failing suites per repo. The same failing combination is not re-tested until a tip changes.
+
+To retry without a new commit, close the issue, or dispatch the workflow with the `retry` input:
+
+```sh
+gh workflow run advance-lock.yml -R ait-detectmate/DetectMateWorkspace -f retry=true
 ```
 
 ## Layout
@@ -28,77 +111,6 @@ uv run ws suite fast           # run the cross-repo tests
 | `scripts/check-denylist.sh` | pre-commit denylist check |
 | `.github/workflows/` | `ecosystem-check.yml`, `advance-lock.yml`, `ci.yml` |
 | `project_work/` | local-only, gitignored |
-
-Dependency chain: Performance -> Library -> Service, and Dataset -> Performance.
-
-## How PR checks work
-
-The tested combination of commits is pinned in `ecosystem.lock` on this repo's `lock` branch. A PR check in any repo (Performance, Library, Service, Dataset or this one) takes the lock, replaces the PR's repo with the PR head commit, and tests that combination.
-
-Suites run as parallel jobs. `fast` always runs; the downstream suites depend on which repo the PR is in:
-
-| PR in | Suites |
-|---|---|
-| Performance | `fast`, `library`, `service` |
-| Library | `fast`, `service` |
-| Service, Dataset, Workspace | `fast` |
-
-- `fast`: `tests/fast/` in the `env/` project.
-- `library`: the Library's tests, including the Mongo/Redis ones (`--run-ignored`, `--run-ignored-mongo`, `--run-ignored-redis`). Needs Docker (docker compose, ports 27017 and 6379).
-- `service`: the Service tests against the checked-out Performance and Library.
-
-The workflow and `ws` always come from workspace `main` (for workspace PRs, the PR head). The tests and `env/` come from the workspace commit in the lock. Child-repo suite environments go to `.ws-venvs/<suite>` and use Python 3.12.
-
-## Paired changes
-
-When a change spans repos, put a line in the PR body:
-
-```
-Depends-On: ait-detectmate/DetectMateLibrary#123
-```
-
-The check then tests that PR together with this one. A full PR URL is also accepted. A malformed line, another org, an unknown repo, the PR's own repo, two PRs for one repo, or a closed-unmerged PR fails the check.
-
-Merge the pair in dependency order with `scripts/merge-pair.sh`, which checks that every PR is open, approved and green, merges them, then dispatches `advance-lock.yml`:
-
-```sh
-scripts/merge-pair.sh <URL> <URL> [--method merge|squash|rebase] [--dry-run]
-```
-
-Between the first merge and the lock advance there is a red window of about 10 minutes: the other repo's PR checks now run against a lock that predates the merge. A check that fails inside it passes on re-run.
-
-## Lock advance
-
-`advance-lock.yml` runs every 10 minutes and on dispatch. It tests the current branch tips together and, if they pass, writes the new `ecosystem.lock` to the `lock` branch. Only `ws advance` writes the lock. If the lock cannot move, it opens (or updates) an issue labelled `lock-advance` listing the failing suites per repo. The same failing combination is not re-tested until a tip changes.
-
-To retry without a new commit, close the issue, or dispatch the workflow with the `retry` input:
-
-```sh
-gh workflow run advance-lock.yml -R ait-detectmate/DetectMateWorkspace -f retry=true
-```
-
-## Local commands
-
-Run from this folder.
-
-**Local mode** tests your sibling checkouts as they are:
-
-```sh
-uv run ws build-performance && uv run ws suite fast
-uv run ws suite library    # needs Docker
-uv run ws suite service
-```
-
-**Lock mode** reproduces what CI tested. `ws resolve` fetches the lock from the `lock` branch through `gh` (run `gh auth login` first), or reads a local file with `--lock-file <path>`. Before the first lock advance it prints "No lock yet".
-
-```sh
-uv run ws resolve > r.json
-uv run ws checkout --root <dir> --resolved r.json
-uv run ws build-performance --root <dir>
-uv run ws suite fast --root <dir>
-```
-
-`<dir>` must be empty or not yet exist; `ws checkout` refuses a non-empty one. To reproduce a PR's check, add `--repo <Repo> --sha <head sha> --body-file <PR body>` to `resolve`.
 
 ## Known limits
 
