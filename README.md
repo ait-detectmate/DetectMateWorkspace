@@ -96,6 +96,12 @@ To retry without a new commit, close the issue, or dispatch the workflow with th
 gh workflow run advance-lock.yml -R ait-detectmate/DetectMateWorkspace -f retry=true
 ```
 
+## Where tests go
+
+A test that checks repos working together, such as a Library parser or detector running inside the Service, goes in `tests/fast/` here. Only here does it run against the commits being combined. The Service's own CI installs a pinned Library release from PyPI, so a test there can't catch an unreleased Library change that breaks the Service.
+
+A test of one repo's own code stays in that repo, even when it uses another repo as a dependency. The `library` and `service` suites run those tests against the checked-out commits anyway.
+
 ## Layout
 
 | Path | Contents |
