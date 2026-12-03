@@ -4,7 +4,7 @@ import pytest
 from fakes import FakeGh
 from helpers import make_lock
 
-from dmws.github import GhCli, GhError
+from dmws.github import BoardInfo, GhCli, GhError, OpenIssue
 from dmws.lock import LOCK_BRANCH, LOCK_PATH, dump_lock, fetch_lock
 from dmws.repos import get_repo, WORKSPACE
 
@@ -22,6 +22,18 @@ class Runner:
         if self.error:
             raise self.error
         return self.output
+
+
+class SeqRunner:
+    """Like Runner, but returns its outputs one per call, in order."""
+
+    def __init__(self, outputs: list[str]) -> None:
+        self.outputs = list(outputs)
+        self.argv: list[list[str]] = []
+
+    def __call__(self, args: list[str]) -> str:
+        self.argv.append(args)
+        return self.outputs.pop(0)
 
 
 def test_get_file_uses_raw_accept_header_and_returns_none_on_404():
@@ -109,3 +121,52 @@ def test_fetch_lock_none_when_branch_or_file_missing():
     lock = make_lock()
     gh = FakeGh(files={(get_repo(WORKSPACE).slug, LOCK_PATH, LOCK_BRANCH): dump_lock(lock)})
     assert fetch_lock(gh) == lock
+
+
+def test_board_info_reads_status_field_and_options():
+    out = json.dumps({"data": {"organization": {"projectV2": {"id": "PVT_1", "field": {
+        "id": "F_status", "options": [{"id": "o1", "name": "Backlog"}, {"id": "o2", "name": "Ready"}]}}}}})
+    run = Runner(out)
+    info = GhCli(run).board_info("ait-detectmate", 3)
+    assert run.argv[0][:2] == ["api", "graphql"]
+    assert "org=ait-detectmate" in run.argv[0] and "number=3" in run.argv[0]
+    assert info == BoardInfo("PVT_1", "F_status", {"Backlog": "o1", "Ready": "o2"})
+
+
+def test_board_info_without_status_field_raises():
+    out = json.dumps({"data": {"organization": {"projectV2": {"id": "PVT_1", "field": None}}}})
+    with pytest.raises(GhError, match="no Status field"):
+        GhCli(Runner(out)).board_info("ait-detectmate", 3)
+
+
+def _issues_page(nodes, has_next, cursor=None):
+    return json.dumps({"data": {"repository": {"issues": {
+        "pageInfo": {"hasNextPage": has_next, "endCursor": cursor}, "nodes": nodes}}}})
+
+
+def test_open_issues_follows_pages_and_collects_project_ids():
+    n1 = {"id": "I_1", "number": 1, "url": "u1", "projectItems": {"nodes": [{"project": {"id": "PVT_1"}}]}}
+    n2 = {"id": "I_2", "number": 2, "url": "u2", "projectItems": {"nodes": []}}
+    run = SeqRunner([_issues_page([n1], True, "c1"), _issues_page([n2], False)])
+    issues = GhCli(run).open_issues(SLUG)
+    assert issues == [OpenIssue("I_1", 1, "u1", frozenset({"PVT_1"})), OpenIssue("I_2", 2, "u2", frozenset())]
+    assert "owner=ait-detectmate" in run.argv[0] and "name=DetectMateLibrary" in run.argv[0]
+    assert not any(a.startswith("cursor=") for a in run.argv[0])
+    assert "cursor=c1" in run.argv[1]
+
+
+def test_open_issues_query_includes_archived_items():
+    run = Runner(_issues_page([], False))
+    GhCli(run).open_issues(SLUG)
+    query = next(a for a in run.argv[0] if a.startswith("query="))
+    assert "states: OPEN" in query and "includeArchived: true" in query
+
+
+def test_add_to_board_and_set_single_select():
+    run = Runner(json.dumps({"data": {"addProjectV2ItemById": {"item": {"id": "PVTI_9"}}}}))
+    assert GhCli(run).add_to_board("PVT_1", "I_2") == "PVTI_9"
+    assert run.argv[0][:2] == ["api", "graphql"]
+    assert "project=PVT_1" in run.argv[0] and "content=I_2" in run.argv[0]
+    run = Runner(json.dumps({"data": {"updateProjectV2ItemFieldValue": {"projectV2Item": {"id": "PVTI_9"}}}}))
+    GhCli(run).set_single_select("PVT_1", "PVTI_9", "F_status", "o1")
+    assert {"project=PVT_1", "item=PVTI_9", "field=F_status", "option=o1"} <= set(run.argv[0])

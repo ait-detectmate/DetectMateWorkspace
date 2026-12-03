@@ -10,6 +10,25 @@ from typing import Any, Protocol
 _HTTP_RE = re.compile(r"\(HTTP (\d{3})\)")
 _ECOSYSTEM_CHECK = "ecosystem-result"
 
+_BOARD_INFO_QUERY = (
+    "query($org:String!,$number:Int!){organization(login:$org){projectV2(number:$number){id "
+    'field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}}}}'
+)
+_OPEN_ISSUES_QUERY = (
+    "query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name){"
+    "issues(states: OPEN, first: 100, after: $cursor){pageInfo{hasNextPage endCursor} "
+    "nodes{id number url projectItems(first: 50, includeArchived: true){nodes{project{id}}}}}}}"
+)
+_ADD_TO_BOARD_MUTATION = (
+    "mutation($project:ID!,$content:ID!){addProjectV2ItemById("
+    "input:{projectId:$project,contentId:$content}){item{id}}}"
+)
+_SET_SINGLE_SELECT_MUTATION = (
+    "mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){updateProjectV2ItemFieldValue("
+    "input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}})"
+    "{projectV2Item{id}}}"
+)
+
 
 class GhError(RuntimeError):
     def __init__(self, message: str, status: int | None = None) -> None:
@@ -40,6 +59,21 @@ class Issue:
     body: str
 
 
+@dataclass(frozen=True)
+class BoardInfo:
+    project_id: str
+    status_field_id: str
+    status_options: Mapping[str, str]  # option name -> option id
+
+
+@dataclass(frozen=True)
+class OpenIssue:
+    node_id: str
+    number: int
+    url: str
+    project_ids: frozenset[str]  # includes projects where the issue's item is archived
+
+
 class Gh(Protocol):
     def get_file(self, slug: str, path: str, ref: str) -> str | None: ...
     def branch_sha(self, slug: str, branch: str) -> str | None: ...
@@ -54,6 +88,11 @@ class Gh(Protocol):
     def edit_issue_body(self, slug: str, number: int, body: str) -> None: ...
     def comment_issue(self, slug: str, number: int, body: str) -> None: ...
     def close_issue(self, slug: str, number: int, comment: str) -> None: ...
+
+    def board_info(self, owner: str, number: int) -> BoardInfo: ...
+    def open_issues(self, slug: str) -> list[OpenIssue]: ...
+    def add_to_board(self, project_id: str, content_id: str) -> str: ...
+    def set_single_select(self, project_id: str, item_id: str, field_id: str, option_id: str) -> None: ...
 
 
 def run_gh(args: list[str]) -> str:
@@ -143,3 +182,46 @@ class GhCli:
 
     def close_issue(self, slug: str, number: int, comment: str) -> None:
         self._run(["issue", "close", str(number), "-R", slug, "--comment", comment])
+
+    def _graphql(self, query: str, fields: Mapping[str, str],
+                 int_fields: Mapping[str, int] | None = None) -> Any:
+        args = ["api", "graphql", "-f", f"query={query}"]
+        for key, value in fields.items():
+            args += ["-f", f"{key}={value}"]
+        for key, number in (int_fields or {}).items():
+            args += ["-F", f"{key}={number}"]
+        return self._json(args)["data"]
+
+    def board_info(self, owner: str, number: int) -> BoardInfo:
+        data = self._graphql(_BOARD_INFO_QUERY, {"org": owner}, {"number": number})
+        project = data["organization"]["projectV2"]
+        field = project.get("field")
+        if not field or "id" not in field:
+            raise GhError(f"project {owner}#{number} has no Status field")
+        options = {option["name"]: option["id"] for option in field["options"]}
+        return BoardInfo(project_id=project["id"], status_field_id=field["id"], status_options=options)
+
+    def open_issues(self, slug: str) -> list[OpenIssue]:
+        owner, name = slug.split("/", 1)
+        issues: list[OpenIssue] = []
+        cursor: str | None = None
+        while True:
+            fields = {"owner": owner, "name": name}
+            if cursor is not None:
+                fields["cursor"] = cursor
+            page = self._graphql(_OPEN_ISSUES_QUERY, fields)["repository"]["issues"]
+            for node in page["nodes"]:
+                projects = frozenset(item["project"]["id"] for item in node["projectItems"]["nodes"])
+                issues.append(OpenIssue(node_id=node["id"], number=node["number"], url=node["url"],
+                                        project_ids=projects))
+            if not page["pageInfo"]["hasNextPage"]:
+                return issues
+            cursor = page["pageInfo"]["endCursor"]
+
+    def add_to_board(self, project_id: str, content_id: str) -> str:
+        data = self._graphql(_ADD_TO_BOARD_MUTATION, {"project": project_id, "content": content_id})
+        return str(data["addProjectV2ItemById"]["item"]["id"])
+
+    def set_single_select(self, project_id: str, item_id: str, field_id: str, option_id: str) -> None:
+        self._graphql(_SET_SINGLE_SELECT_MUTATION,
+                      {"project": project_id, "item": item_id, "field": field_id, "option": option_id})

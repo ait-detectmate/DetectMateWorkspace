@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from dmws.github import GhError, Issue, PrStatus, PullInfo
+from dmws.github import BoardInfo, GhError, Issue, OpenIssue, PrStatus, PullInfo
 
 
 @dataclass
@@ -17,6 +17,11 @@ class FakeGh:
     fail_merge: set[tuple[str, int]] = field(default_factory=set)
     fail_dispatch: bool = False
     calls: list[tuple[Any, ...]] = field(default_factory=list)
+    board_meta: BoardInfo | None = None
+    open_by_repo: dict[str, list[OpenIssue]] = field(default_factory=dict)
+    fail_open: set[str] = field(default_factory=set)
+    fail_set: set[str] = field(default_factory=set)
+    opened: list[str] = field(default_factory=list)
 
     def get_file(self, slug: str, path: str, ref: str) -> str | None:
         return self.files.get((slug, path, ref))
@@ -70,3 +75,23 @@ class FakeGh:
     def close_issue(self, slug: str, number: int, comment: str) -> None:
         self.issues[number]["open"] = False
         self.calls.append(("close", number, comment))
+
+    def board_info(self, owner: str, number: int) -> BoardInfo:
+        if self.board_meta is None:
+            raise GhError(f"no project {owner}#{number}")
+        return self.board_meta
+
+    def open_issues(self, slug: str) -> list[OpenIssue]:
+        self.opened.append(slug)
+        if slug in self.fail_open:
+            raise GhError(f"cannot read {slug}")
+        return list(self.open_by_repo.get(slug, []))
+
+    def add_to_board(self, project_id: str, content_id: str) -> str:
+        self.calls.append(("add", project_id, content_id))
+        return f"item-{content_id}"
+
+    def set_single_select(self, project_id: str, item_id: str, field_id: str, option_id: str) -> None:
+        if item_id in self.fail_set:
+            raise GhError(f"cannot set {item_id}")
+        self.calls.append(("set", project_id, item_id, field_id, option_id))
