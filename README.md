@@ -99,7 +99,7 @@ gh workflow run advance-lock.yml -R ait-detectmate/DetectMateWorkspace -f retry=
 
 ## Where tests go
 
-A test that checks repos working together, such as a Library parser or detector running inside the Service, goes in `tests/fast/` here. Only here does it run against the commits being combined. The Service's own CI installs a pinned Library release from PyPI, so a test there can't catch an unreleased Library change that breaks the Service.
+A test that checks repos working together, such as a Library parser or detector running inside the Service, goes in `tests/fast/` here. Workspace PR checks run this suite against the exact combination of resolved commits, including paired PR heads, rather than relying on the Library version selected by the Service's own CI.
 
 A test of one repo's own code stays in that repo, even when it uses another repo as a dependency. The `library` and `service` suites run those tests against the checked-out commits anyway.
 
