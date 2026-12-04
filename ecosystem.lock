@@ -27,5 +27,5 @@ advanced_at = "2026-12-02T12:29:17Z"
 [DetectMateWorkspace]
 slug = "ait-detectmate/DetectMateWorkspace"
 branch = "main"
-sha = "10ac2af30a0d516032a2945dcf91d5271939554d"
-advanced_at = "2026-12-03T10:55:34Z"
+sha = "26a7dd8f8d51f043614245de0b3f701d4a2ddcfb"
+advanced_at = "2026-12-04T07:18:13Z"
