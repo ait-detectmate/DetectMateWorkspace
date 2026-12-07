@@ -97,9 +97,11 @@ To retry without a new commit, close the issue, or dispatch the workflow with th
 gh workflow run advance-lock.yml -R ait-detectmate/DetectMateWorkspace -f retry=true
 ```
 
-A child repo starts the advance as the org's GitHub App DetectMate Lock Trigger. The app has one permission, Actions read and write, and is installed on DetectMateWorkspace only, so its token can start a workflow here and do nothing else. Never give the app more permissions: anyone who can change a workflow on a child repo's `development` branch can use them.
+A child repo starts the advance as the org's GitHub App DetectMate Lock Trigger. The app has one permission, Actions read and write, and is installed on DetectMateWorkspace only. Actions write is the least that starting a workflow needs, but it allows more: the token can start any workflow here on any branch, cancel, re-run or delete runs, and enable or disable workflows. It can't change code or issues, and it can't reach other repos. Anyone who can change a workflow on a child repo's `development` branch can use the token, so never give the app more permissions.
 
 Each child repo (Performance, Library, Service, Dataset) has the Actions environment `lock-trigger`, whose deployment branches are limited to `development`. It holds the variable `LOCK_APP_CLIENT_ID` (the app's client ID) and the secret `LOCK_APP_PRIVATE_KEY` (its private key). The child repo's `lock-trigger.yml` runs on every push to `development` and passes the secret to `trigger-advance.yml` here, which creates a token and dispatches `advance-lock.yml`. To replace the key, an org owner generates a new one in the app's settings, updates the secret in all four repos, and deletes the old key there.
+
+Create the environment before the child repo's `lock-trigger.yml` is merged. If a workflow names an environment that doesn't exist, GitHub creates it automatically, with no branch rule, and then any branch could use the key. If the environment already exists, check that its deployment branches are limited to `development` before you add the key.
 
 ## Where tests go
 
