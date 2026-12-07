@@ -111,7 +111,7 @@ A test of one repo's own code stays in that repo, even when it uses another repo
 
 ## Project board sync
 
-`board-sync.yml` runs after every lock-advance run, at 06:41 and 11:41 UTC, and on dispatch. It runs `ws board-sync`, which adds every open issue and open PR that is not yet on the [DetectMate project board](https://github.com/orgs/ait-detectmate/projects/3): issues get the Status Backlog, PRs the Status Open PRs. PRs opened by bots are skipped; draft PRs are included. It never changes an item that is already on the board, archived items included, and never touches closed issues or PRs. What happens to an item after that (for example "Pull request merged" sets Done) is set on the board's Workflows page.
+`board-sync.yml` runs after every lock-advance run, every 4 hours at minute 41 (00:41, 04:41, … 20:41 UTC), and on dispatch. It runs `ws board-sync`, which adds every open issue and open PR that is not yet on the [DetectMate project board](https://github.com/orgs/ait-detectmate/projects/3): issues get the Status Backlog, PRs the Status Open PRs. PRs opened by bots are skipped; draft PRs are included. It never changes an item that is already on the board, archived items included, and never touches closed issues or PRs. What happens to an item after that (for example "Pull request merged" sets Done) is set on the board's Workflows page.
 
 Synced repos (`BOARD_REPOS` in `src/dmws/repos.py`): DetectMateLibrary, DetectMateService, DetectMatePerformance, DetectMateDataset, DetectMateWorkspace, fluent-plugin-nng, fluent-plugin-detectmate and DetectMateWebsite. The app must be installed on each of them; that is also how the job reads a private repo. Issues in DetectMateExperiments and DetectMateAlertInterpretation are added to the board by hand.
 
