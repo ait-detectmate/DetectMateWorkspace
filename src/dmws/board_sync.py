@@ -50,7 +50,9 @@ def _status_option(board: BoardInfo, name: str) -> str:
 
 def _review_field(board: BoardInfo) -> str:
     if board.review_field_id is None:
-        raise BoardSyncError(f'board #{BOARD_NUMBER} has no "Review state" field')
+        names = ", ".join(board.select_fields) or "(none)"
+        raise BoardSyncError(f'board #{BOARD_NUMBER} has no "Review state" field; '
+                             f'its single-select fields are: {names}')
     for name in REVIEW_STATES:
         if name not in board.review_options:
             names = ", ".join(board.review_options) or "(none)"

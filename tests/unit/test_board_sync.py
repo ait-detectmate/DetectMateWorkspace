@@ -171,6 +171,13 @@ def test_missing_review_field_fails_before_any_change():
     assert gh.calls == [] and gh.opened == [] and gh.pulls_read == []
 
 
+def test_missing_review_field_lists_the_fields_there_are():
+    board = BoardInfo("PVT_1", "F", {"Backlog": "o"}, None, {}, ("Status", "Review State"))
+    expected = 'no "Review state" field; its single-select fields are: Status, Review State'
+    with pytest.raises(BoardSyncError, match=expected):
+        run(FakeGh(board_meta=board))
+
+
 def test_missing_review_option_fails_before_any_change():
     options = {name: option for name, option in REVIEW.items() if name != "Approved"} | {"Blocked": "r_x"}
     gh = FakeGh(board_meta=BoardInfo("PVT_1", "F", {"Backlog": "o"}, "F_review", options),

@@ -80,6 +80,7 @@ class BoardInfo:
     status_options: Mapping[str, str]  # option name -> option id
     review_field_id: str | None        # None if the board has no "Review state" single-select field
     review_options: Mapping[str, str]  # option name -> option id; empty without the field
+    select_fields: tuple[str, ...] = ()  # names of all the board's single-select fields
 
 
 @dataclass(frozen=True)
@@ -252,7 +253,8 @@ class GhCli:
         return BoardInfo(project_id=project["id"], status_field_id=status["id"],
                          status_options=self._options(status),
                          review_field_id=review["id"] if review else None,
-                         review_options=self._options(review) if review else {})
+                         review_options=self._options(review) if review else {},
+                         select_fields=tuple(selects))
 
     @staticmethod
     def _options(field: Any) -> dict[str, str]:

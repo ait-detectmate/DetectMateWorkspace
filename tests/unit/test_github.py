@@ -140,7 +140,15 @@ def test_board_info_reads_status_field_and_options():
     assert run.argv[0][:2] == ["api", "graphql"]
     assert "org=ait-detectmate" in run.argv[0] and "number=3" in run.argv[0]
     assert "field(name:" not in next(a for a in run.argv[0] if a.startswith("query="))
-    assert info == BoardInfo("PVT_1", "F_status", {"Backlog": "o1", "Ready": "o2"}, "F_rev", {"Draft": "r1"})
+    assert info == BoardInfo("PVT_1", "F_status", {"Backlog": "o1", "Ready": "o2"}, "F_rev", {"Draft": "r1"},
+                             ("Status", "Review state"))
+
+
+def test_board_info_lists_single_select_fields():
+    near_miss = {"id": "F_x", "name": "Review State", "options": []}
+    info = GhCli(Runner(_board(_STATUS, near_miss))).board_info("ait-detectmate", 3)
+    assert info.review_field_id is None
+    assert info.select_fields == ("Status", "Review State")
 
 
 def test_board_info_without_review_field():
