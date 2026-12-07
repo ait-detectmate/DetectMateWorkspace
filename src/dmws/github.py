@@ -19,6 +19,12 @@ _OPEN_ISSUES_QUERY = (
     "issues(states: OPEN, first: 100, after: $cursor){pageInfo{hasNextPage endCursor} "
     "nodes{id number url projectItems(first: 50, includeArchived: true){nodes{project{id}}}}}}}"
 )
+_OPEN_PULLS_QUERY = (
+    "query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name){"
+    "pullRequests(states: OPEN, first: 100, after: $cursor){pageInfo{hasNextPage endCursor} "
+    "nodes{id number url author{__typename} "
+    "projectItems(first: 50, includeArchived: true){nodes{project{id}}}}}}}"
+)
 _ADD_TO_BOARD_MUTATION = (
     "mutation($project:ID!,$content:ID!){addProjectV2ItemById("
     "input:{projectId:$project,contentId:$content}){item{id}}}"
@@ -74,6 +80,15 @@ class OpenIssue:
     project_ids: frozenset[str]  # includes projects where the issue's item is archived
 
 
+@dataclass(frozen=True)
+class OpenPull:
+    node_id: str
+    number: int
+    url: str
+    project_ids: frozenset[str]  # includes projects where the PR's item is archived
+    by_bot: bool  # the author is a GitHub App or other bot account
+
+
 class Gh(Protocol):
     def get_file(self, slug: str, path: str, ref: str) -> str | None: ...
     def branch_sha(self, slug: str, branch: str) -> str | None: ...
@@ -91,6 +106,7 @@ class Gh(Protocol):
 
     def board_info(self, owner: str, number: int) -> BoardInfo: ...
     def open_issues(self, slug: str) -> list[OpenIssue]: ...
+    def open_pulls(self, slug: str) -> list[OpenPull]: ...
     def add_to_board(self, project_id: str, content_id: str) -> str: ...
     def set_single_select(self, project_id: str, item_id: str, field_id: str, option_id: str) -> None: ...
 
@@ -201,22 +217,36 @@ class GhCli:
         options = {option["name"]: option["id"] for option in field["options"]}
         return BoardInfo(project_id=project["id"], status_field_id=field["id"], status_options=options)
 
-    def open_issues(self, slug: str) -> list[OpenIssue]:
+    def _paged_nodes(self, query: str, connection: str, slug: str) -> list[Any]:
+        """Every node of `repository.<connection>`, following the cursor across pages."""
         owner, name = slug.split("/", 1)
-        issues: list[OpenIssue] = []
+        nodes: list[Any] = []
         cursor: str | None = None
         while True:
             fields = {"owner": owner, "name": name}
             if cursor is not None:
                 fields["cursor"] = cursor
-            page = self._graphql(_OPEN_ISSUES_QUERY, fields)["repository"]["issues"]
-            for node in page["nodes"]:
-                projects = frozenset(item["project"]["id"] for item in node["projectItems"]["nodes"])
-                issues.append(OpenIssue(node_id=node["id"], number=node["number"], url=node["url"],
-                                        project_ids=projects))
+            page = self._graphql(query, fields)["repository"][connection]
+            nodes.extend(page["nodes"])
             if not page["pageInfo"]["hasNextPage"]:
-                return issues
+                return nodes
             cursor = page["pageInfo"]["endCursor"]
+
+    @staticmethod
+    def _project_ids(node: Any) -> frozenset[str]:
+        return frozenset(item["project"]["id"] for item in node["projectItems"]["nodes"])
+
+    def open_issues(self, slug: str) -> list[OpenIssue]:
+        return [OpenIssue(node_id=node["id"], number=node["number"], url=node["url"],
+                          project_ids=self._project_ids(node))
+                for node in self._paged_nodes(_OPEN_ISSUES_QUERY, "issues", slug)]
+
+    def open_pulls(self, slug: str) -> list[OpenPull]:
+        # A deleted author's account comes back as null; that PR counts as a human one.
+        return [OpenPull(node_id=node["id"], number=node["number"], url=node["url"],
+                         project_ids=self._project_ids(node),
+                         by_bot=(node["author"] or {}).get("__typename") == "Bot")
+                for node in self._paged_nodes(_OPEN_PULLS_QUERY, "pullRequests", slug)]
 
     def add_to_board(self, project_id: str, content_id: str) -> str:
         data = self._graphql(_ADD_TO_BOARD_MUTATION, {"project": project_id, "content": content_id})
