@@ -1,8 +1,13 @@
 name: advance-lock
 
+# Child repos start this after every push to development (lock-trigger.yml -> trigger-advance.yml);
+# this repo's own pushes to main start it directly. GitHub drops most scheduled runs for this org,
+# so the schedule is only an hourly fallback.
 on:
+  push:
+    branches: [main]
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "23 * * * *"
   workflow_dispatch:
     inputs:
       retry:
@@ -69,3 +74,13 @@ jobs:
         run: |
           echo "advance status: $STATUS"
           exit 1
+
+  # The board sync's own schedule is unreliable too, so it also runs after every advance.
+  board-sync:
+    needs: advance
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/board-sync.yml
+    secrets:
+      BOARD_APP_PRIVATE_KEY: ${{ secrets.BOARD_APP_PRIVATE_KEY }}

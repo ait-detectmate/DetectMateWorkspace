@@ -4,7 +4,7 @@ import pytest
 from fakes import FakeGh
 from helpers import make_lock
 
-from dmws.github import BoardInfo, GhCli, GhError, OpenIssue
+from dmws.github import BoardInfo, GhCli, GhError, OpenIssue, OpenPull
 from dmws.lock import LOCK_BRANCH, LOCK_PATH, dump_lock, fetch_lock
 from dmws.repos import get_repo, WORKSPACE
 
@@ -160,6 +160,34 @@ def test_open_issues_query_includes_archived_items():
     GhCli(run).open_issues(SLUG)
     query = next(a for a in run.argv[0] if a.startswith("query="))
     assert "states: OPEN" in query and "includeArchived: true" in query
+
+
+def _pulls_page(nodes, has_next, cursor=None):
+    return json.dumps({"data": {"repository": {"pullRequests": {
+        "pageInfo": {"hasNextPage": has_next, "endCursor": cursor}, "nodes": nodes}}}})
+
+
+def test_open_pulls_follows_pages_and_reads_bot_authors():
+    items = {"nodes": [{"project": {"id": "PVT_1"}}]}
+    n1 = {"id": "PR_1", "number": 1, "url": "u1", "author": {"__typename": "Bot"}, "projectItems": items}
+    none = {"nodes": []}
+    n2 = {"id": "PR_2", "number": 2, "url": "u2", "author": {"__typename": "User"}, "projectItems": none}
+    n3 = {"id": "PR_3", "number": 3, "url": "u3", "author": None, "projectItems": none}
+    run = SeqRunner([_pulls_page([n1], True, "c1"), _pulls_page([n2, n3], False)])
+    assert GhCli(run).open_pulls(SLUG) == [
+        OpenPull("PR_1", 1, "u1", frozenset({"PVT_1"}), True),
+        OpenPull("PR_2", 2, "u2", frozenset(), False),
+        OpenPull("PR_3", 3, "u3", frozenset(), False)]
+    assert "owner=ait-detectmate" in run.argv[0] and "name=DetectMateLibrary" in run.argv[0]
+    assert "cursor=c1" in run.argv[1]
+
+
+def test_open_pulls_query_reads_open_prs_archived_items_and_author_type():
+    run = Runner(_pulls_page([], False))
+    GhCli(run).open_pulls(SLUG)
+    query = next(a for a in run.argv[0] if a.startswith("query="))
+    assert "pullRequests(states: OPEN" in query and "includeArchived: true" in query
+    assert "author{__typename}" in query
 
 
 def test_add_to_board_and_set_single_select():

@@ -79,23 +79,29 @@ The check then tests that PR together with this one. A full PR URL is also accep
 
 ### Merging a pair
 
-`scripts/merge-pair.sh` checks that every PR is open, approved and green, merges them in dependency order, then dispatches `advance-lock.yml`:
+`scripts/merge-pair.sh` checks that every PR is open, approved and green, merges them in dependency order, then dispatches `advance-lock.yml` (redundant now that the merges start it, but harmless):
 
 ```sh
 scripts/merge-pair.sh <URL> <URL> [--method merge|squash|rebase] [--dry-run]
 ```
 
-After the first merge comes a red window of about 10 minutes, until the lock advances: the other repo's PR checks still run against a lock that predates the merge, so they can fail. A check that fails inside the window passes when re-run after the lock advances.
+After the first merge comes a red window until the lock advances, usually a few minutes after the merge: the other repo's PR checks still run against a lock that predates the merge, so they can fail. A check that fails inside the window passes when re-run after the lock advances.
 
 ### Lock advance
 
-`advance-lock.yml` runs every 10 minutes and on dispatch. It tests the branch tips (the newest commit on each repo's tracked branch: `development` for the child repos, `main` for this one) together and, if they pass, writes the new `ecosystem.lock` to the `lock` branch. If the lock cannot move, it opens (or updates) an issue labelled `lock-advance` listing the failing suites per repo. The same failing combination is not re-tested until a tip changes.
+`advance-lock.yml` runs after every push to a tracked branch: the child repos start it through their `lock-trigger.yml`, and this repo through its own push trigger. It also runs on dispatch, and hourly at minute 23 as a fallback. Runs never overlap; runs that wait collapse into one. It tests the branch tips (the newest commit on each repo's tracked branch: `development` for the child repos, `main` for this one) together and, if they pass, writes the new `ecosystem.lock` to the `lock` branch. If the lock cannot move, it opens (or updates) an issue labelled `lock-advance` listing the failing suites per repo. The same failing combination is not re-tested until a tip changes.
 
 To retry without a new commit, close the issue, or dispatch the workflow with the `retry` input:
 
 ```sh
 gh workflow run advance-lock.yml -R ait-detectmate/DetectMateWorkspace -f retry=true
 ```
+
+A child repo starts the advance as the org's GitHub App DetectMate Lock Trigger. The app has one permission, Actions read and write, and is installed on DetectMateWorkspace only. Actions write is the least that starting a workflow needs, but it allows more: the token can start any workflow here on any branch, cancel, re-run or delete runs, and enable or disable workflows. It can't change code or issues, and it can't reach other repos. Anyone who can change a workflow on a child repo's `development` branch can use the token, so never give the app more permissions.
+
+Each child repo (Performance, Library, Service, Dataset) has the Actions environment `lock-trigger`, whose deployment branches are limited to `development`. It holds the variable `LOCK_APP_CLIENT_ID` (the app's client ID) and the secret `LOCK_APP_PRIVATE_KEY` (its private key). The child repo's `lock-trigger.yml` runs on every push to `development` and passes the secret to `trigger-advance.yml` here, which creates a token and dispatches `advance-lock.yml`. To replace the key, an org owner generates a new one in the app's settings, updates the secret in all four repos, and deletes the old key there.
+
+Create the environment before the child repo's `lock-trigger.yml` is merged. If a workflow names an environment that doesn't exist, GitHub creates it automatically, with no branch rule, and then any branch could use the key. If the environment already exists, check that its deployment branches are limited to `development` before you add the key.
 
 ## Where tests go
 
@@ -105,7 +111,7 @@ A test of one repo's own code stays in that repo, even when it uses another repo
 
 ## Project board sync
 
-`board-sync.yml` runs every hour (at minute 41) and on dispatch. It runs `ws board-sync`, which adds every open issue that is not yet on the [DetectMate project board](https://github.com/orgs/ait-detectmate/projects/3) and sets its Status to Backlog. It never changes an item that is already on the board, archived items included, and never touches closed issues.
+`board-sync.yml` runs after every lock-advance run, at 06:41 and 11:41 UTC, and on dispatch. It runs `ws board-sync`, which adds every open issue and open PR that is not yet on the [DetectMate project board](https://github.com/orgs/ait-detectmate/projects/3): issues get the Status Backlog, PRs the Status Open PRs. PRs opened by bots are skipped; draft PRs are included. It never changes an item that is already on the board, archived items included, and never touches closed issues or PRs. What happens to an item after that (for example "Pull request merged" sets Done) is set on the board's Workflows page.
 
 Synced repos (`BOARD_REPOS` in `src/dmws/repos.py`): DetectMateLibrary, DetectMateService, DetectMatePerformance, DetectMateDataset, DetectMateWorkspace, fluent-plugin-nng, fluent-plugin-detectmate and DetectMateWebsite. The app must be installed on each of them; that is also how the job reads a private repo. Issues in DetectMateExperiments and DetectMateAlertInterpretation are added to the board by hand.
 
@@ -117,7 +123,7 @@ gh workflow run board-sync.yml -R ait-detectmate/DetectMateWorkspace -f dry_run=
 
 To check locally with your own `gh` login: `uv run ws board-sync --dry-run`.
 
-The job acts as the org's GitHub App DetectMate Board Sync, so its changes on the board show as made by the app, not by a person. The app is installed on the synced repos listed above, with two permissions: Issues read-only, and organization Projects read and write. Each run creates an installation token that expires within an hour. Never give the app more permissions: anyone who can change a workflow on `main` can use them.
+The job acts as the org's GitHub App DetectMate Board Sync, so its changes on the board show as made by the app, not by a person. The app is installed on the synced repos listed above, with three permissions: Issues read-only, Pull requests read-only, and organization Projects read and write. Each run creates an installation token that expires within an hour. Never give the app more permissions: anyone who can change a workflow on `main` can use them.
 
 The job runs in the Actions environment `board`, whose deployment branches are limited to `main`, so a workflow started from another branch never sees the key. The environment holds the variable `BOARD_APP_CLIENT_ID` (the app's client ID) and the secret `BOARD_APP_PRIVATE_KEY` (its private key). To replace the key, an org owner generates a new one in the app's settings, updates the secret, and deletes the old key there.
 
@@ -133,11 +139,12 @@ The job runs in the Actions environment `board`, whose deployment branches are l
 | `setup.sh` | clone child repos and sync both uv projects |
 | `scripts/merge-pair.sh` | merge dependent PRs in order |
 | `scripts/check-denylist.sh` | pre-commit denylist check |
-| `.github/workflows/` | `ecosystem-check.yml`, `advance-lock.yml`, `ci.yml`, `board-sync.yml` |
+| `.github/workflows/` | `ecosystem-check.yml`, `advance-lock.yml`, `trigger-advance.yml`, `ci.yml`, `board-sync.yml` |
 | `project_work/` | local-only, gitignored |
 
 ## Known limits
 
 - Tool and workflow changes on `main` take effect immediately and are not locked.
-- GitHub disables scheduled workflows after 60 days without repo activity, which stops the lock advancing and the board sync.
+- GitHub delays or drops most scheduled runs; the lock advance is started by pushes, so it does not depend on them.
+- GitHub disables scheduled workflows after 60 days without repo activity. That stops only the hourly lock-advance fallback and the scheduled board sync.
 - `ws build-performance` rewrites the tracked `.so` in `DetectMatePerformance/src/detectmateperformance/lib/` in your Performance clone.
