@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from dmws.github import BoardInfo, GhError, Issue, OpenIssue, PrStatus, PullInfo
+from dmws.github import BoardInfo, GhError, Issue, OpenIssue, OpenPull, PrStatus, PullInfo
 
 
 @dataclass
@@ -22,6 +22,9 @@ class FakeGh:
     fail_open: set[str] = field(default_factory=set)
     fail_set: set[str] = field(default_factory=set)
     opened: list[str] = field(default_factory=list)
+    open_pulls_by_repo: dict[str, list[OpenPull]] = field(default_factory=dict)
+    fail_pulls: set[str] = field(default_factory=set)
+    pulls_read: list[str] = field(default_factory=list)
 
     def get_file(self, slug: str, path: str, ref: str) -> str | None:
         return self.files.get((slug, path, ref))
@@ -86,6 +89,12 @@ class FakeGh:
         if slug in self.fail_open:
             raise GhError(f"cannot read {slug}")
         return list(self.open_by_repo.get(slug, []))
+
+    def open_pulls(self, slug: str) -> list[OpenPull]:
+        self.pulls_read.append(slug)
+        if slug in self.fail_pulls:
+            raise GhError(f"cannot read pulls of {slug}")
+        return list(self.open_pulls_by_repo.get(slug, []))
 
     def add_to_board(self, project_id: str, content_id: str) -> str:
         self.calls.append(("add", project_id, content_id))
