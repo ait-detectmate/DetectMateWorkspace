@@ -120,7 +120,7 @@ A test of one repo's own code stays in that repo, even when it uses another repo
 
 The PR columns can be up to 4 hours behind; dispatch the workflow with `dry_run` off to update them sooner. What happens to an item later (for example "Pull request merged" sets Done) is set on the board's Workflows page.
 
-Review state puts each open PR in one column of the board's Open PRs view. The first rule that matches wins, and reviews by bots or by the PR's own author don't count:
+Review state puts each open PR in one column of the board's Open PRs view. The first rule that matches wins. Reviews by bots, by the PR's own author, or by people without write access to the repo don't count:
 
 1. **Draft**: the PR is a draft.
 2. **Changes requested**: someone's latest review asks for changes, and they haven't been asked to review again since.

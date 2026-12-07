@@ -27,8 +27,8 @@ _OPEN_PULLS_QUERY = (
     "nodes{id number url isDraft reviewDecision author{__typename login} "
     "reviewRequests(first: 50){nodes{requestedReviewer{__typename "
     "... on User{login} ... on Bot{login} ... on Mannequin{login}}}} "
-    "latestOpinionatedReviews(first: 50){nodes{state author{__typename login}}} "
-    "latestReviews(first: 50){nodes{state author{__typename login}}} "
+    "latestOpinionatedReviews(first: 50){nodes{state authorCanPushToRepository author{__typename login}}} "
+    "latestReviews(first: 50){nodes{state authorCanPushToRepository author{__typename login}}} "
     "projectItems(first: 50, includeArchived: true){nodes{id isArchived project{id} "
     f'fieldValueByName(name: "{REVIEW_FIELD}")'
     "{... on ProjectV2ItemFieldSingleSelectValue{name}}}}}}}}"
@@ -301,7 +301,8 @@ class GhCli:
 
     @staticmethod
     def _reviews(node: Any) -> PullReviews:
-        """Review data of one PR node. Bots and deleted accounts (null) don't count as reviewers."""
+        """Review data of one PR node. Bots, deleted accounts (null) and people without write access
+        don't count as reviewers; a requested reviewer counts either way."""
         requested: set[str] = set()
         team_requested = False
         for request in node["reviewRequests"]["nodes"]:
@@ -315,7 +316,8 @@ class GhCli:
 
         def human(reviews: Any) -> list[tuple[str, str]]:
             return [(r["author"]["login"], r["state"]) for r in reviews["nodes"]
-                    if r["author"] is not None and r["author"]["__typename"] != "Bot"]
+                    if r["author"] is not None and r["author"]["__typename"] != "Bot"
+                    and r["authorCanPushToRepository"]]
 
         return PullReviews(author=(node["author"] or {}).get("login"), draft=bool(node["isDraft"]),
                            decision=node["reviewDecision"], requested_users=frozenset(requested),

@@ -217,19 +217,25 @@ def test_open_pulls_follows_pages_and_reads_bot_authors():
     assert "cursor=c1" in run.argv[1]
 
 
+def _review(state, author, push=True):
+    return {"state": state, "author": author, "authorCanPushToRepository": push}
+
+
 def test_open_pulls_reads_review_data_and_items():
+    """Bots, deleted accounts and people without write access don't count as reviewers."""
     ip = {"__typename": "User", "login": "ip"}
+    outsider = {"__typename": "User", "login": "out"}
     node = _pull_node(
         1, isDraft=True, reviewDecision="CHANGES_REQUESTED",
         reviewRequests={"nodes": [{"requestedReviewer": {"__typename": "User", "login": "vb"}},
                                   {"requestedReviewer": {"__typename": "Team"}},
                                   {"requestedReviewer": {"__typename": "Bot", "login": "copilot"}},
                                   {"requestedReviewer": None}]},
-        latestOpinionatedReviews={"nodes": [{"state": "CHANGES_REQUESTED", "author": ip},
-                                            {"state": "APPROVED", "author": None}]},
-        latestReviews={"nodes": [{"state": "CHANGES_REQUESTED", "author": ip},
-                                 {"state": "COMMENTED",
-                                  "author": {"__typename": "Bot", "login": "github-code-quality"}}]},
+        latestOpinionatedReviews={"nodes": [_review("CHANGES_REQUESTED", ip), _review("APPROVED", None),
+                                            _review("APPROVED", outsider, push=False)]},
+        latestReviews={"nodes": [_review("CHANGES_REQUESTED", ip),
+                                 _review("COMMENTED", {"__typename": "Bot", "login": "github-code-quality"}),
+                                 _review("APPROVED", outsider, push=False)]},
         projectItems={"nodes": [{"id": "PVTI_1", "isArchived": True, "project": {"id": "PVT_1"},
                                  "fieldValueByName": {"name": "Draft"}},
                                 {"id": "PVTI_X", "isArchived": False, "project": {"id": "PVT_2"},
@@ -247,7 +253,7 @@ def test_open_pulls_query_reads_open_prs_archived_items_and_author_type():
     query = next(a for a in run.argv[0] if a.startswith("query="))
     assert "pullRequests(states: OPEN" in query and "includeArchived: true" in query
     for part in ("author{__typename login}", "isDraft", "reviewDecision", "reviewRequests(",
-                 "latestOpinionatedReviews(", "latestReviews(", "isArchived",
+                 "latestOpinionatedReviews(", "latestReviews(", "authorCanPushToRepository", "isArchived",
                  'fieldValueByName(name: "Review state")'):
         assert part in query, part
 
