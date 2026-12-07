@@ -15,7 +15,7 @@ Run it as `uv run ws <command>` from this folder, like every command in this REA
 | `resolve` | CI, or you to reproduce a check | Work out which commit of each repo a PR check tests, and which suites it runs |
 | `checkout` | CI, or you to reproduce a check | Clone those commits into an empty directory |
 | `advance` | CI | Test the newest commit of every repo together and, if they pass, write the new lock |
-| `board-sync` | CI, or you with `--dry-run` | Add open issues that are missing from the project board, in Backlog (see Project board sync) |
+| `board-sync` | CI, or you with `--dry-run` | Add open issues (Backlog) and open PRs missing from the project board, and keep each open PR's Review state current (see Project board sync) |
 | `build-performance` | you, CI | Compile the C++ extension in DetectMatePerformance |
 
 ## Working locally
@@ -111,11 +111,28 @@ A test of one repo's own code stays in that repo, even when it uses another repo
 
 ## Project board sync
 
-`board-sync.yml` runs after every lock-advance run, every 4 hours at minute 41 (00:41, 04:41, … 20:41 UTC), and on dispatch. It runs `ws board-sync`, which adds every open issue and open PR that is not yet on the [DetectMate project board](https://github.com/orgs/ait-detectmate/projects/3): issues get the Status Backlog, PRs the Status Open PRs. PRs opened by bots are skipped; draft PRs are included. It never changes an item that is already on the board, archived items included, and never touches closed issues or PRs. What happens to an item after that (for example "Pull request merged" sets Done) is set on the board's Workflows page.
+`board-sync.yml` runs after every lock-advance run, every 4 hours at minute 41 (00:41, 04:41, … 20:41 UTC), and on dispatch. It runs `ws board-sync` against the [DetectMate project board](https://github.com/orgs/ait-detectmate/projects/3):
+
+- Open issues that are not on the board are added with the Status Backlog. Issues already on the board are left alone.
+- Open PRs that are not on the board are added with a **Review state** and no Status. Draft PRs are included.
+- Every run sets the Review state of each open PR already on the board when it is wrong, including one set by hand.
+- Closed issues and PRs, PRs opened by bots, and archived items are never touched.
+
+The PR columns can be up to 4 hours behind; dispatch the workflow with `dry_run` off to update them sooner. What happens to an item later (for example "Pull request merged" sets Done) is set on the board's Workflows page.
+
+Review state puts each open PR in one column of the board's Open PRs view. The first rule that matches wins. Reviews by bots, by the PR's own author, or by people without write access to the repo don't count:
+
+1. **Draft**: the PR is a draft.
+2. **Changes requested**: someone's latest review asks for changes, and they haven't been asked to review again since.
+3. **Approved**: the PR has the approvals its branch rules require, or the repo requires none and someone approved it.
+4. **Review requested**: a person or team has been asked to review, or someone has left a review.
+5. **No reviewer**: none of the above. The PR may still be in progress.
+
+The board needs a single-select field `Review state` with exactly these five options (Draft, No reviewer, Review requested, Changes requested, Approved), and a view "Open PRs": Board layout, Column by Review state, filter `is:pr is:open`. The sync checks the field and its options before it reads or changes anything, and fails if one is missing.
 
 Synced repos (`BOARD_REPOS` in `src/dmws/repos.py`): DetectMateLibrary, DetectMateService, DetectMatePerformance, DetectMateDataset, DetectMateWorkspace, fluent-plugin-nng, fluent-plugin-detectmate and DetectMateWebsite. The app must be installed on each of them; that is also how the job reads a private repo. Issues in DetectMateExperiments and DetectMateAlertInterpretation are added to the board by hand.
 
-A dispatched run is a dry run unless you turn the `dry_run` input off. It prints what it would add:
+A dispatched run is a dry run unless you turn the `dry_run` input off. It prints what it would change:
 
 ```sh
 gh workflow run board-sync.yml -R ait-detectmate/DetectMateWorkspace -f dry_run=true
