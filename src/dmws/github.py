@@ -10,9 +10,11 @@ from typing import Any, Protocol
 _HTTP_RE = re.compile(r"\(HTTP (\d{3})\)")
 _ECOSYSTEM_CHECK = "ecosystem-result"
 
+REVIEW_FIELD = "Review state"
+# All fields, not field(name:): GitHub answers that with an error when the board has no such field.
 _BOARD_INFO_QUERY = (
     "query($org:String!,$number:Int!){organization(login:$org){projectV2(number:$number){id "
-    'field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}}}}'
+    "fields(first: 50){nodes{... on ProjectV2SingleSelectField{id name options{id name}}}}}}}"
 )
 _OPEN_ISSUES_QUERY = (
     "query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name){"
@@ -22,8 +24,14 @@ _OPEN_ISSUES_QUERY = (
 _OPEN_PULLS_QUERY = (
     "query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name){"
     "pullRequests(states: OPEN, first: 100, after: $cursor){pageInfo{hasNextPage endCursor} "
-    "nodes{id number url author{__typename} "
-    "projectItems(first: 50, includeArchived: true){nodes{project{id}}}}}}}"
+    "nodes{id number url isDraft reviewDecision author{__typename login} "
+    "reviewRequests(first: 50){nodes{requestedReviewer{__typename "
+    "... on User{login} ... on Bot{login} ... on Mannequin{login}}}} "
+    "latestOpinionatedReviews(first: 50){nodes{state author{__typename login}}} "
+    "latestReviews(first: 50){nodes{state author{__typename login}}} "
+    "projectItems(first: 50, includeArchived: true){nodes{id isArchived project{id} "
+    f'fieldValueByName(name: "{REVIEW_FIELD}")'
+    "{... on ProjectV2ItemFieldSingleSelectValue{name}}}}}}}}"
 )
 _ADD_TO_BOARD_MUTATION = (
     "mutation($project:ID!,$content:ID!){addProjectV2ItemById("
@@ -70,6 +78,8 @@ class BoardInfo:
     project_id: str
     status_field_id: str
     status_options: Mapping[str, str]  # option name -> option id
+    review_field_id: str | None        # None if the board has no "Review state" single-select field
+    review_options: Mapping[str, str]  # option name -> option id; empty without the field
 
 
 @dataclass(frozen=True)
@@ -94,12 +104,21 @@ class PullReviews:
 
 
 @dataclass(frozen=True)
+class ProjectItem:
+    project_id: str
+    item_id: str
+    archived: bool
+    review_state: str | None  # its "Review state" option name; None if unset or the project has no such field
+
+
+@dataclass(frozen=True)
 class OpenPull:
     node_id: str
     number: int
     url: str
-    project_ids: frozenset[str]  # includes projects where the PR's item is archived
+    items: tuple[ProjectItem, ...]  # the PR's project items, archived ones included
     by_bot: bool  # the author is a GitHub App or other bot account
+    reviews: PullReviews
 
 
 class Gh(Protocol):
@@ -224,11 +243,20 @@ class GhCli:
     def board_info(self, owner: str, number: int) -> BoardInfo:
         data = self._graphql(_BOARD_INFO_QUERY, {"org": owner}, {"number": number})
         project = data["organization"]["projectV2"]
-        field = project.get("field")
-        if not field or "id" not in field:
+        # Fields that aren't single-select come back as empty objects.
+        selects = {f["name"]: f for f in project["fields"]["nodes"] if "id" in f}
+        status = selects.get("Status")
+        if status is None:
             raise GhError(f"project {owner}#{number} has no Status field")
-        options = {option["name"]: option["id"] for option in field["options"]}
-        return BoardInfo(project_id=project["id"], status_field_id=field["id"], status_options=options)
+        review = selects.get(REVIEW_FIELD)
+        return BoardInfo(project_id=project["id"], status_field_id=status["id"],
+                         status_options=self._options(status),
+                         review_field_id=review["id"] if review else None,
+                         review_options=self._options(review) if review else {})
+
+    @staticmethod
+    def _options(field: Any) -> dict[str, str]:
+        return {option["name"]: option["id"] for option in field["options"]}
 
     def _paged_nodes(self, query: str, connection: str, slug: str) -> list[Any]:
         """Every node of `repository.<connection>`, following the cursor across pages."""
@@ -257,9 +285,41 @@ class GhCli:
     def open_pulls(self, slug: str) -> list[OpenPull]:
         # A deleted author's account comes back as null; that PR counts as a human one.
         return [OpenPull(node_id=node["id"], number=node["number"], url=node["url"],
-                         project_ids=self._project_ids(node),
-                         by_bot=(node["author"] or {}).get("__typename") == "Bot")
+                         items=self._items(node),
+                         by_bot=(node["author"] or {}).get("__typename") == "Bot",
+                         reviews=self._reviews(node))
                 for node in self._paged_nodes(_OPEN_PULLS_QUERY, "pullRequests", slug)]
+
+    @staticmethod
+    def _items(node: Any) -> tuple[ProjectItem, ...]:
+        return tuple(ProjectItem(project_id=item["project"]["id"], item_id=item["id"],
+                                 archived=bool(item["isArchived"]),
+                                 review_state=(item.get("fieldValueByName") or {}).get("name"))
+                     for item in node["projectItems"]["nodes"])
+
+    @staticmethod
+    def _reviews(node: Any) -> PullReviews:
+        """Review data of one PR node. Bots and deleted accounts (null) don't count as reviewers."""
+        requested: set[str] = set()
+        team_requested = False
+        for request in node["reviewRequests"]["nodes"]:
+            reviewer = request["requestedReviewer"]
+            if reviewer is None or reviewer["__typename"] == "Bot":
+                continue
+            if reviewer["__typename"] == "Team":
+                team_requested = True
+            elif reviewer.get("login"):
+                requested.add(reviewer["login"])
+
+        def human(reviews: Any) -> list[tuple[str, str]]:
+            return [(r["author"]["login"], r["state"]) for r in reviews["nodes"]
+                    if r["author"] is not None and r["author"]["__typename"] != "Bot"]
+
+        return PullReviews(author=(node["author"] or {}).get("login"), draft=bool(node["isDraft"]),
+                           decision=node["reviewDecision"], requested_users=frozenset(requested),
+                           team_requested=team_requested,
+                           opinions=dict(human(node["latestOpinionatedReviews"])),
+                           reviewers=frozenset(login for login, _ in human(node["latestReviews"])))
 
     def add_to_board(self, project_id: str, content_id: str) -> str:
         data = self._graphql(_ADD_TO_BOARD_MUTATION, {"project": project_id, "content": content_id})

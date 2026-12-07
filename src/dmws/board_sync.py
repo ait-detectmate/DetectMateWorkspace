@@ -36,7 +36,8 @@ def _issues(gh: Gh, slug: str) -> list[_Candidate]:
 
 
 def _human_pulls(gh: Gh, slug: str) -> list[_Candidate]:
-    return [_Candidate(p.node_id, p.number, p.project_ids) for p in gh.open_pulls(slug) if not p.by_bot]
+    return [_Candidate(p.node_id, p.number, frozenset(i.project_id for i in p.items))
+            for p in gh.open_pulls(slug) if not p.by_bot]
 
 
 _KINDS = (_Kind(_BACKLOG, _issues), _Kind(_OPEN_PRS, _human_pulls))

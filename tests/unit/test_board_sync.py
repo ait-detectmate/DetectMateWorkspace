@@ -3,10 +3,11 @@ from fakes import FakeGh
 
 from dmws.board_sync import BoardSyncError, sync_board
 from dmws.cli import main
-from dmws.github import BoardInfo, OpenIssue, OpenPull
+from dmws.github import BoardInfo, OpenIssue, OpenPull, ProjectItem, PullReviews
 from dmws.repos import BOARD_REPOS
 
-BOARD = BoardInfo("PVT_1", "F_status", {"Backlog": "o_backlog", "Ready": "o_ready", "Open PRs": "o_prs"})
+BOARD = BoardInfo("PVT_1", "F_status", {"Backlog": "o_backlog", "Ready": "o_ready", "Open PRs": "o_prs"},
+                  None, {})
 LIB = "ait-detectmate/DetectMateLibrary"
 SVC = "ait-detectmate/DetectMateService"
 
@@ -16,7 +17,9 @@ def issue(n, *projects):
 
 
 def pr(n, *projects, bot=False):
-    return OpenPull(f"PR_{n}", n, f"https://github.com/x/pull/{n}", frozenset(projects), bot)
+    items = tuple(ProjectItem(p, f"PVTI_{n}", False, None) for p in projects)
+    reviews = PullReviews("lee", False, None, frozenset(), False, {}, frozenset())
+    return OpenPull(f"PR_{n}", n, f"https://github.com/x/pull/{n}", items, bot, reviews)
 
 
 def test_adds_only_issues_missing_from_the_board_and_sets_backlog():
@@ -45,7 +48,7 @@ def test_nothing_missing():
 
 
 def test_missing_backlog_option_fails_before_any_change():
-    gh = FakeGh(board_meta=BoardInfo("PVT_1", "F", {"Todo": "o"}), open_by_repo={LIB: [issue(2)]})
+    gh = FakeGh(board_meta=BoardInfo("PVT_1", "F", {"Todo": "o"}, None, {}), open_by_repo={LIB: [issue(2)]})
     with pytest.raises(BoardSyncError, match='no "Backlog" status.*Todo'):
         sync_board(gh, repos=("DetectMateLibrary",), out=lambda _: None)
     assert gh.calls == [] and gh.opened == []
@@ -76,7 +79,7 @@ def test_default_repos_are_the_board_repos():
 def test_cli_board_sync(capsys):
     assert main(["board-sync", "--dry-run"], gh=FakeGh(board_meta=BOARD)) == 0
     assert "board-sync: nothing to add" in capsys.readouterr().out
-    assert main(["board-sync"], gh=FakeGh(board_meta=BoardInfo("PVT_1", "F", {}))) == 1
+    assert main(["board-sync"], gh=FakeGh(board_meta=BoardInfo("PVT_1", "F", {}, None, {}))) == 1
     assert capsys.readouterr().err.startswith("error: ")
 
 
@@ -108,7 +111,8 @@ def test_dry_run_lists_prs_and_changes_nothing():
 
 
 def test_missing_open_prs_option_fails_before_any_change():
-    gh = FakeGh(board_meta=BoardInfo("PVT_1", "F", {"Backlog": "o"}), open_by_repo={LIB: [issue(2)]})
+    gh = FakeGh(board_meta=BoardInfo("PVT_1", "F", {"Backlog": "o"}, None, {}),
+                open_by_repo={LIB: [issue(2)]})
     with pytest.raises(BoardSyncError, match='no "Open PRs" status.*Backlog'):
         sync_board(gh, repos=("DetectMateLibrary",), out=lambda _: None)
     assert gh.calls == [] and gh.opened == [] and gh.pulls_read == []

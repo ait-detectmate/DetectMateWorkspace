@@ -4,7 +4,7 @@ import pytest
 from fakes import FakeGh
 from helpers import make_lock
 
-from dmws.github import BoardInfo, GhCli, GhError, OpenIssue, OpenPull
+from dmws.github import BoardInfo, GhCli, GhError, OpenIssue, OpenPull, ProjectItem, PullReviews
 from dmws.lock import LOCK_BRANCH, LOCK_PATH, dump_lock, fetch_lock
 from dmws.repos import get_repo, WORKSPACE
 
@@ -123,20 +123,34 @@ def test_fetch_lock_none_when_branch_or_file_missing():
     assert fetch_lock(gh) == lock
 
 
+_STATUS = {"id": "F_status", "name": "Status",
+           "options": [{"id": "o1", "name": "Backlog"}, {"id": "o2", "name": "Ready"}]}
+
+
+def _board(status, review):
+    # Fields that aren't single-select come back as {}; GitHub errors on field(name:) for a missing one.
+    nodes = [{}, *(f for f in (status, review) if f)]
+    return json.dumps({"data": {"organization": {"projectV2": {"id": "PVT_1", "fields": {"nodes": nodes}}}}})
+
+
 def test_board_info_reads_status_field_and_options():
-    out = json.dumps({"data": {"organization": {"projectV2": {"id": "PVT_1", "field": {
-        "id": "F_status", "options": [{"id": "o1", "name": "Backlog"}, {"id": "o2", "name": "Ready"}]}}}}})
-    run = Runner(out)
+    review = {"id": "F_rev", "name": "Review state", "options": [{"id": "r1", "name": "Draft"}]}
+    run = Runner(_board(_STATUS, review))
     info = GhCli(run).board_info("ait-detectmate", 3)
     assert run.argv[0][:2] == ["api", "graphql"]
     assert "org=ait-detectmate" in run.argv[0] and "number=3" in run.argv[0]
-    assert info == BoardInfo("PVT_1", "F_status", {"Backlog": "o1", "Ready": "o2"})
+    assert "field(name:" not in next(a for a in run.argv[0] if a.startswith("query="))
+    assert info == BoardInfo("PVT_1", "F_status", {"Backlog": "o1", "Ready": "o2"}, "F_rev", {"Draft": "r1"})
+
+
+def test_board_info_without_review_field():
+    info = GhCli(Runner(_board(_STATUS, None))).board_info("ait-detectmate", 3)
+    assert info.review_field_id is None and info.review_options == {}
 
 
 def test_board_info_without_status_field_raises():
-    out = json.dumps({"data": {"organization": {"projectV2": {"id": "PVT_1", "field": None}}}})
     with pytest.raises(GhError, match="no Status field"):
-        GhCli(Runner(out)).board_info("ait-detectmate", 3)
+        GhCli(Runner(_board(None, None))).board_info("ait-detectmate", 3)
 
 
 def _issues_page(nodes, has_next, cursor=None):
@@ -167,19 +181,56 @@ def _pulls_page(nodes, has_next, cursor=None):
         "pageInfo": {"hasNextPage": has_next, "endCursor": cursor}, "nodes": nodes}}}})
 
 
+def _pull_node(n, **overrides):
+    node = {"id": f"PR_{n}", "number": n, "url": f"u{n}", "isDraft": False, "reviewDecision": None,
+            "author": {"__typename": "User", "login": "lee"},
+            "reviewRequests": {"nodes": []}, "latestOpinionatedReviews": {"nodes": []},
+            "latestReviews": {"nodes": []}, "projectItems": {"nodes": []}}
+    node.update(overrides)
+    return node
+
+
+def _no_reviews(author):
+    return PullReviews(author, False, None, frozenset(), False, {}, frozenset())
+
+
 def test_open_pulls_follows_pages_and_reads_bot_authors():
-    items = {"nodes": [{"project": {"id": "PVT_1"}}]}
-    n1 = {"id": "PR_1", "number": 1, "url": "u1", "author": {"__typename": "Bot"}, "projectItems": items}
-    none = {"nodes": []}
-    n2 = {"id": "PR_2", "number": 2, "url": "u2", "author": {"__typename": "User"}, "projectItems": none}
-    n3 = {"id": "PR_3", "number": 3, "url": "u3", "author": None, "projectItems": none}
+    item = {"id": "PVTI_1", "isArchived": False, "project": {"id": "PVT_1"}, "fieldValueByName": None}
+    n1 = _pull_node(1, author={"__typename": "Bot", "login": "dependabot"}, projectItems={"nodes": [item]})
+    n2 = _pull_node(2)
+    n3 = _pull_node(3, author=None)
     run = SeqRunner([_pulls_page([n1], True, "c1"), _pulls_page([n2, n3], False)])
     assert GhCli(run).open_pulls(SLUG) == [
-        OpenPull("PR_1", 1, "u1", frozenset({"PVT_1"}), True),
-        OpenPull("PR_2", 2, "u2", frozenset(), False),
-        OpenPull("PR_3", 3, "u3", frozenset(), False)]
+        OpenPull("PR_1", 1, "u1", (ProjectItem("PVT_1", "PVTI_1", False, None),), True,
+                 _no_reviews("dependabot")),
+        OpenPull("PR_2", 2, "u2", (), False, _no_reviews("lee")),
+        OpenPull("PR_3", 3, "u3", (), False, _no_reviews(None))]
     assert "owner=ait-detectmate" in run.argv[0] and "name=DetectMateLibrary" in run.argv[0]
     assert "cursor=c1" in run.argv[1]
+
+
+def test_open_pulls_reads_review_data_and_items():
+    ip = {"__typename": "User", "login": "ip"}
+    node = _pull_node(
+        1, isDraft=True, reviewDecision="CHANGES_REQUESTED",
+        reviewRequests={"nodes": [{"requestedReviewer": {"__typename": "User", "login": "vb"}},
+                                  {"requestedReviewer": {"__typename": "Team"}},
+                                  {"requestedReviewer": {"__typename": "Bot", "login": "copilot"}},
+                                  {"requestedReviewer": None}]},
+        latestOpinionatedReviews={"nodes": [{"state": "CHANGES_REQUESTED", "author": ip},
+                                            {"state": "APPROVED", "author": None}]},
+        latestReviews={"nodes": [{"state": "CHANGES_REQUESTED", "author": ip},
+                                 {"state": "COMMENTED",
+                                  "author": {"__typename": "Bot", "login": "github-code-quality"}}]},
+        projectItems={"nodes": [{"id": "PVTI_1", "isArchived": True, "project": {"id": "PVT_1"},
+                                 "fieldValueByName": {"name": "Draft"}},
+                                {"id": "PVTI_X", "isArchived": False, "project": {"id": "PVT_2"},
+                                 "fieldValueByName": None}]})
+    [pull] = GhCli(Runner(_pulls_page([node], False))).open_pulls(SLUG)
+    assert pull.items == (ProjectItem("PVT_1", "PVTI_1", True, "Draft"),
+                          ProjectItem("PVT_2", "PVTI_X", False, None))
+    assert pull.reviews == PullReviews("lee", True, "CHANGES_REQUESTED", frozenset({"vb"}), True,
+                                       {"ip": "CHANGES_REQUESTED"}, frozenset({"ip"}))
 
 
 def test_open_pulls_query_reads_open_prs_archived_items_and_author_type():
@@ -187,7 +238,10 @@ def test_open_pulls_query_reads_open_prs_archived_items_and_author_type():
     GhCli(run).open_pulls(SLUG)
     query = next(a for a in run.argv[0] if a.startswith("query="))
     assert "pullRequests(states: OPEN" in query and "includeArchived: true" in query
-    assert "author{__typename}" in query
+    for part in ("author{__typename login}", "isDraft", "reviewDecision", "reviewRequests(",
+                 "latestOpinionatedReviews(", "latestReviews(", "isArchived",
+                 'fieldValueByName(name: "Review state")'):
+        assert part in query, part
 
 
 def test_add_to_board_and_set_single_select():
