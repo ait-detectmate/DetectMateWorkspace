@@ -64,9 +64,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--method", choices=("merge", "squash", "rebase"), default="merge")
     p.add_argument("--dry-run", action="store_true")
 
-    p = sub.add_parser("board-sync", help="add open issues (to Backlog) and open PRs (to Open PRs) "
-                                          "missing from the project board")
-    p.add_argument("--dry-run", action="store_true", help="only print what would be added")
+    p = sub.add_parser("board-sync", help="add open issues (to Backlog) and open PRs missing from the "
+                                          "project board, and keep each open PR's Review state current")
+    p.add_argument("--dry-run", action="store_true", help="only print what would change")
     return parser
 
 
