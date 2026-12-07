@@ -23,7 +23,7 @@ Run it as `uv run ws <command>` from this folder, like every command in this REA
 Needs Python 3.12, `uv`, `git`, and for the Performance build `cmake` and a C++ compiler.
 
 ```sh
-./bootstrap.sh    # clone missing child repos on `development`, sync both uv projects (flags: --ssh, --no-sync)
+./setup.sh        # clone missing child repos on `development`, sync both uv projects (flags: --ssh, --no-sync)
 ```
 
 The two uv projects are this repo (the `ws` tool) and `env/`, whose dependencies are the child repo folders, installed editable, so the `fast` suite tests your clones.
@@ -130,7 +130,7 @@ The job runs in the Actions environment `board`, whose deployment branches are l
 | `env/` | cross-repo uv project: editable path sources for the child repos |
 | `tests/fast/` | cross-repo integration tests (suite `fast`) |
 | `tests/unit/` | tests of the tooling itself: `uv run pytest tests/unit` |
-| `bootstrap.sh` | clone child repos and sync both uv projects |
+| `setup.sh` | clone child repos and sync both uv projects |
 | `scripts/merge-pair.sh` | merge dependent PRs in order |
 | `scripts/check-denylist.sh` | pre-commit denylist check |
 | `.github/workflows/` | `ecosystem-check.yml`, `advance-lock.yml`, `ci.yml`, `board-sync.yml` |
