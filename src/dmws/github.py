@@ -81,6 +81,19 @@ class OpenIssue:
 
 
 @dataclass(frozen=True)
+class PullReviews:
+    """What a PR's review column on the board is decided from."""
+
+    author: str | None               # PR author's login; None for a deleted account
+    draft: bool
+    decision: str | None             # reviewDecision: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED or None
+    requested_users: frozenset[str]  # logins with a pending review request; bots excluded
+    team_requested: bool             # some team has a pending review request
+    opinions: Mapping[str, str]      # human login -> latest opinionated review state
+    reviewers: frozenset[str]        # human logins with any latest review, any state
+
+
+@dataclass(frozen=True)
 class OpenPull:
     node_id: str
     number: int
