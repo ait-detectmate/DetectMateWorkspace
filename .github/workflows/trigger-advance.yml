@@ -1,0 +1,30 @@
+name: trigger-advance
+
+# Called by lock-trigger.yml in the child repos on every push to development.
+# The job runs in the caller repo's lock-trigger environment (deployment branches: development only).
+on:
+  workflow_call:
+    secrets:
+      LOCK_APP_PRIVATE_KEY:
+        required: true
+
+permissions: {}
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: lock-trigger
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ vars.LOCK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.LOCK_APP_PRIVATE_KEY }}
+          owner: ait-detectmate
+          repositories: DetectMateWorkspace
+          permission-actions: write
+      - name: Start the lock advance
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: gh workflow run advance-lock.yml -R ait-detectmate/DetectMateWorkspace --ref main

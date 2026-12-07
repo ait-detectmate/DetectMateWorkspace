@@ -2,17 +2,23 @@ name: board-sync
 
 on:
   schedule:
-    - cron: "41 * * * *"
+    - cron: "41 6,11 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
         description: Only print what would be added
         type: boolean
         default: true
-
-concurrency:
-  group: board-sync
-  cancel-in-progress: false
+  # Called by advance-lock.yml after every lock-advance run.
+  workflow_call:
+    inputs:
+      dry_run:
+        description: Only print what would be added
+        type: boolean
+        default: false
+    secrets:
+      BOARD_APP_PRIVATE_KEY:
+        required: true
 
 permissions:
   contents: read
@@ -25,6 +31,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: board
+    concurrency:
+      group: board-sync
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -37,6 +46,7 @@ jobs:
           private-key: ${{ secrets.BOARD_APP_PRIVATE_KEY }}
           owner: ait-detectmate
           permission-issues: read
+          permission-pull-requests: read
           permission-organization-projects: write
       - name: Sync board
         env:
