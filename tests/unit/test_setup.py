@@ -39,12 +39,12 @@ def make_bare_repos(base: Path) -> Path:
     return remotes
 
 
-def run_bootstrap(workspace: Path, remotes: Path) -> subprocess.CompletedProcess[str]:
-    shutil.copy(ROOT / "bootstrap.sh", workspace / "bootstrap.sh")
+def run_setup(workspace: Path, remotes: Path) -> subprocess.CompletedProcess[str]:
+    shutil.copy(ROOT / "setup.sh", workspace / "setup.sh")
     env = {**os.environ, "DMWS_REMOTE_BASE": f"file://{remotes}"}
     # The remotes are bare repos named <Repo>.git; clone resolves the .git suffix.
     return subprocess.run(
-        ["sh", "bootstrap.sh", "--no-sync"],
+        ["sh", "setup.sh", "--no-sync"],
         cwd=workspace,
         env=env,
         capture_output=True,
@@ -56,7 +56,7 @@ def test_clones_missing_repos_on_development(tmp_path: Path):
     remotes = make_bare_repos(tmp_path)
     workspace = tmp_path / "ws"
     workspace.mkdir()
-    result = run_bootstrap(workspace, remotes)
+    result = run_setup(workspace, remotes)
     assert result.returncode == 0, result.stderr
     for name in REPOS:
         assert (workspace / name).is_dir()
@@ -75,7 +75,7 @@ def test_leaves_existing_clone_untouched_and_warns(tmp_path: Path):
     )
     git("checkout", "-q", "main", cwd=existing)
     (existing / "mine.txt").write_text("uncommitted")
-    result = run_bootstrap(workspace, remotes)
+    result = run_setup(workspace, remotes)
     assert result.returncode == 0, result.stderr
     assert git("rev-parse", "--abbrev-ref", "HEAD", cwd=existing) == "main"
     assert (existing / "mine.txt").read_text() == "uncommitted"

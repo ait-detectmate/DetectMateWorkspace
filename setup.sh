@@ -1,6 +1,6 @@
 #!/bin/sh
 # Clone the missing DetectMate child repos next to this script and sync the uv projects.
-# Usage: ./bootstrap.sh [--ssh] [--no-sync]
+# Usage: ./setup.sh [--ssh] [--no-sync]
 set -eu
 
 BASE="${DMWS_REMOTE_BASE:-https://github.com/ait-detectmate}"
