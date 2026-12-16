@@ -3,8 +3,8 @@
 [DetectMatePerformance]
 slug = "ait-detectmate/DetectMatePerformance"
 branch = "development"
-sha = "7ff0ef0a93cf1f28158756e184ed0e4d601abee0"
-advanced_at = "2026-12-16T10:51:02Z"
+sha = "1243d4768293981df9166de1458a01a212ddf9a9"
+advanced_at = "2026-12-16T12:40:43Z"
 
 [DetectMateLibrary]
 slug = "ait-detectmate/DetectMateLibrary"
@@ -15,8 +15,8 @@ advanced_at = "2026-12-16T07:56:28Z"
 [DetectMateService]
 slug = "ait-detectmate/DetectMateService"
 branch = "development"
-sha = "431ae0f2fb26f0d443976331cb4e1913df91d4c4"
-advanced_at = "2026-12-09T13:37:10Z"
+sha = "d9b2f6fbc772b41a800eb750c0c3a414e3624319"
+advanced_at = "2026-12-16T12:40:43Z"
 
 [DetectMateDataset]
 slug = "ait-detectmate/DetectMateDataset"
