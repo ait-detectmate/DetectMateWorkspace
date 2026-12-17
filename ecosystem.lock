@@ -9,8 +9,8 @@ advanced_at = "2026-12-16T12:40:43Z"
 [DetectMateLibrary]
 slug = "ait-detectmate/DetectMateLibrary"
 branch = "development"
-sha = "f0389c833875285f7b34af0c6776dd2eeb2bbf15"
-advanced_at = "2026-12-16T07:56:28Z"
+sha = "ea9a4a86d79882efb3ed34165296653b69e4a048"
+advanced_at = "2026-12-17T08:31:29Z"
 
 [DetectMateService]
 slug = "ait-detectmate/DetectMateService"
