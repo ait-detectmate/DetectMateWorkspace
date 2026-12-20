@@ -130,6 +130,12 @@ Review state puts each open PR in one column of the board's Open PRs view. The f
 
 The board needs a single-select field `Review state` with exactly these five options (Draft, No reviewer, Review requested, Changes requested, Approved), and a view "Open PRs": Board layout, Column by Review state, filter `is:pr is:open`. The sync checks the field and its options before it reads or changes anything, and fails if one is missing.
 
+PRs stay off the Status columns, which are for issues. The sync can't read these board settings, so check them by hand:
+
+- The view "Board" is filtered to `is:issue`.
+- The built-in workflow "Item added to project" applies to issues only. If it also applies to PRs, it gives each PR the Status Backlog seconds after the sync adds it.
+- The built-in workflow "Pull request merged" is on and sets Done, so a PR that has a Status anyway ends in Done. "Item closed" covers only PRs closed without merging.
+
 Synced repos (`BOARD_REPOS` in `src/dmws/repos.py`): DetectMateLibrary, DetectMateService, DetectMatePerformance, DetectMateDataset, DetectMateWorkspace, fluent-plugin-nng, fluent-plugin-detectmate and DetectMateWebsite. The app must be installed on each of them; that is also how the job reads a private repo. Issues in DetectMateExperiments and DetectMateAlertInterpretation are added to the board by hand.
 
 A dispatched run is a dry run unless you turn the `dry_run` input off. It prints what it would change:
