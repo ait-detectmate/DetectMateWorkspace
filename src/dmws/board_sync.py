@@ -83,7 +83,8 @@ def sync_board(gh: Gh, repos: Sequence[str] = BOARD_REPOS, dry_run: bool = False
 
     added, moved = run.result.added, run.result.moved
     prs_added = len(added) - run.issues_added
-    if not added and not moved:
+    # A run with failures may have missed changes, so it never claims there were none.
+    if not added and not moved and not run.errors:
         out("board-sync: nothing to change")
     elif dry_run:
         out(f"board-sync: dry run, would add {run.issues_added} issue(s), {prs_added} PR(s); "
