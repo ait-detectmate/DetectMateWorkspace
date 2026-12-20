@@ -66,6 +66,18 @@ def test_unreachable_repo_does_not_stop_the_others():
     assert LIB in str(e.value)
 
 
+@pytest.mark.parametrize("dry_run, summary", [
+    (False, "board-sync: added 0 issue(s), 0 PR(s); moved 0 PR(s)"),
+    (True, "board-sync: dry run, would add 0 issue(s), 0 PR(s); would move 0 PR(s)"),
+])
+def test_a_failed_run_never_says_nothing_to_change(dry_run, summary):
+    gh = FakeGh(board_meta=BOARD, fail_open={LIB})
+    lines: list[str] = []
+    with pytest.raises(BoardSyncError):
+        sync_board(gh, repos=("DetectMateLibrary",), dry_run=dry_run, out=lines.append)
+    assert lines == [summary]
+
+
 def test_failed_status_update_is_reported_and_the_rest_continue():
     gh = FakeGh(board_meta=BOARD, open_by_repo={LIB: [issue(2), issue(3)]}, fail_set={"item-I_2"})
     with pytest.raises(BoardSyncError, match=f"{LIB}#2"):
