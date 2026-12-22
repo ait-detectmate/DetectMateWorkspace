@@ -11,7 +11,8 @@ SUITES = ("fast", "library", "service")
 
 
 PING_TRIES = 30
-_COMPOSE = "tests/test_schemas/compose.yaml"
+# The second path is for Library commits whose tests aren't under tests/unit yet.
+_COMPOSE_FILES = ("tests/unit/test_schemas/compose.yaml", "tests/test_schemas/compose.yaml")
 
 
 def _fast(root: Path) -> list[Cmd]:
@@ -57,7 +58,8 @@ def _library_setup(root: Path) -> list[Cmd]:
 
 def _compose(root: Path, *args: str) -> Cmd:
     cwd = root / "DetectMateLibrary"
-    return Cmd(["docker", "compose", "-f", str(cwd / _COMPOSE), *args], cwd=cwd)
+    path = next((p for p in _COMPOSE_FILES if (cwd / p).exists()), _COMPOSE_FILES[0])
+    return Cmd(["docker", "compose", "-f", str(cwd / path), *args], cwd=cwd)
 
 
 def _library_pings(root: Path) -> list[Cmd]:

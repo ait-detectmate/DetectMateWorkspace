@@ -132,6 +132,26 @@ def test_library_suite_runs_down_on_exception(tmp_path):
     assert _is_down(seen[-1])
 
 
+_OLD_COMPOSE = "tests/test_schemas/compose.yaml"
+_NEW_COMPOSE = "tests/unit/test_schemas/compose.yaml"
+
+
+@pytest.mark.parametrize("present, used", [
+    pytest.param([_OLD_COMPOSE], _OLD_COMPOSE, id="old"),
+    pytest.param([_NEW_COMPOSE], _NEW_COMPOSE, id="new"),
+    pytest.param([_OLD_COMPOSE, _NEW_COMPOSE], _NEW_COMPOSE, id="both"),
+    pytest.param([], _NEW_COMPOSE, id="neither"),
+])
+def test_library_suite_picks_the_compose_file(present, used, tmp_path):
+    library = tmp_path / "DetectMateLibrary"
+    for path in present:
+        (library / path).parent.mkdir(parents=True)
+        (library / path).touch()
+    seen: list[Cmd] = []
+    assert run_suite("library", tmp_path, _lib_runner(seen), sleep=lambda s: None) == 0
+    assert {c.argv[3] for c in seen if c.argv[0] == "docker"} == {str(library / used)}
+
+
 @pytest.mark.parametrize("name", ["library", "service"])
 def test_pytest_step_has_suite_venv_on_path(name, tmp_path):
     test = next(c for c in suite_commands(name, tmp_path) if "pytest" in c.argv)
