@@ -9,8 +9,8 @@ advanced_at = "2026-12-16T12:40:43Z"
 [DetectMateLibrary]
 slug = "ait-detectmate/DetectMateLibrary"
 branch = "development"
-sha = "f1fac02d189222a4722be3a2ea4fe9eaa3d540a9"
-advanced_at = "2026-12-22T09:09:38Z"
+sha = "2aed6d2bf04903834bc16f7cfdbdf5e2d5fd9353"
+advanced_at = "2026-12-26T13:54:47Z"
 
 [DetectMateService]
 slug = "ait-detectmate/DetectMateService"
@@ -27,5 +27,5 @@ advanced_at = "2026-12-18T14:08:27Z"
 [DetectMateWorkspace]
 slug = "ait-detectmate/DetectMateWorkspace"
 branch = "main"
-sha = "fc5ef1691a5b56d9a92d52b33110fcbd236a14c4"
-advanced_at = "2026-12-20T12:32:52Z"
+sha = "e72f90985672f9f4a0c86d1fc71e6ff15767bb72"
+advanced_at = "2026-12-26T13:54:47Z"
